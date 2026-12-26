@@ -13,13 +13,21 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
 data class AppSettings(
     val syncIntervalHours: Int = 12,        // 0 = Off, 6, 12, 24
     val notifyDeliveringToday: Boolean = true,
     val notifyStatusChanges: Boolean = false,
     val morningAlertHour: Int = 8,
     val morningAlertMinute: Int = 30,
-    val notificationPromptShown: Boolean = false
+    val notificationPromptShown: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val useDynamicColor: Boolean = true
 )
 
 /**
@@ -37,7 +45,11 @@ class SettingsStore(context: Context) {
         notifyStatusChanges = prefs.getBoolean(KEY_NOTIFY_UPDATES, false),
         morningAlertHour = prefs.getInt(KEY_ALERT_HOUR, 8),
         morningAlertMinute = prefs.getInt(KEY_ALERT_MINUTE, 30),
-        notificationPromptShown = prefs.getBoolean(KEY_NOTIF_PROMPT_SHOWN, false)
+        notificationPromptShown = prefs.getBoolean(KEY_NOTIF_PROMPT_SHOWN, false),
+        themeMode = prefs.getString(KEY_THEME_MODE, null)
+            ?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
+            ?: ThemeMode.SYSTEM,
+        useDynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true)
     )
 
     fun update(transform: (AppSettings) -> AppSettings) {
@@ -49,6 +61,8 @@ class SettingsStore(context: Context) {
             .putInt(KEY_ALERT_HOUR, next.morningAlertHour)
             .putInt(KEY_ALERT_MINUTE, next.morningAlertMinute)
             .putBoolean(KEY_NOTIF_PROMPT_SHOWN, next.notificationPromptShown)
+            .putString(KEY_THEME_MODE, next.themeMode.name)
+            .putBoolean(KEY_DYNAMIC_COLOR, next.useDynamicColor)
             .apply()
         _settings.value = next
     }
@@ -111,6 +125,8 @@ class SettingsStore(context: Context) {
         private const val KEY_ALERT_HOUR = "morning_alert_hour"
         private const val KEY_ALERT_MINUTE = "morning_alert_minute"
         private const val KEY_NOTIF_PROMPT_SHOWN = "notif_prompt_shown"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_DYNAMIC_COLOR = "use_dynamic_color"
         private const val KEY_API_PREFIX = "byok_"
     }
 }

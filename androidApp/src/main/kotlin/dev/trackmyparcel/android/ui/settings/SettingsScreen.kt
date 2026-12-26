@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.trackmyparcel.android.settings.AppSettings
+import dev.trackmyparcel.android.settings.ThemeMode
+import dev.trackmyparcel.android.ui.theme.supportsDynamicColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +76,44 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = settings.themeMode == mode,
+                        onClick = { onUpdateSettings { it.copy(themeMode = mode) } },
+                        label = { Text(mode.label) }
+                    )
+                }
+            }
+            if (supportsDynamicColor()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Material You dynamic color", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Match colors from your wallpaper (Android 12+)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.useDynamicColor,
+                        onCheckedChange = { checked -> onUpdateSettings { it.copy(useDynamicColor = checked) } }
+                    )
+                }
+            } else {
+                Text(
+                    "Using TrackMyParcel Material 3 palette (dynamic wallpaper colors require Android 12+).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider()
             Text("Background sync interval", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0 to "Off", 6 to "6h", 12 to "12h", 24 to "24h").forEach { (hours, label) ->

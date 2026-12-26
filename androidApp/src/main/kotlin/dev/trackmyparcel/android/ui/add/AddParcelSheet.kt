@@ -1,5 +1,10 @@
 package dev.trackmyparcel.android.ui.add
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -96,7 +101,11 @@ fun AddParcelSheet(
                 maxLines = 3
             )
 
-            if (rawInput.isNotBlank()) {
+            AnimatedVisibility(
+                visible = rawInput.isNotBlank(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -134,49 +143,55 @@ fun AddParcelSheet(
                 Text(if (showDetails) "Hide destination & ETA options" else "Add destination & expected date")
             }
 
-            if (showDetails) {
-                OutlinedTextField(
-                    value = destination,
-                    onValueChange = { destination = it },
-                    label = { Text("Destination city (improves early/late ETA)") },
-                    placeholder = { Text("e.g., Pune, IN") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (citySuggestions.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        citySuggestions.take(4).forEach { suggestion ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { destination = suggestion.label }
-                            ) {
-                                Text(
-                                    text = suggestion.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
+            AnimatedVisibility(
+                visible = showDetails,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = destination,
+                        onValueChange = { destination = it },
+                        label = { Text("Destination city (improves early/late ETA)") },
+                        placeholder = { Text("e.g., Pune, IN") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AnimatedVisibility(visible = citySuggestions.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            citySuggestions.take(4).forEach { suggestion ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { destination = suggestion.label }
+                                ) {
+                                    Text(
+                                        text = suggestion.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
+                    OutlinedTextField(
+                        value = expectedDate,
+                        onValueChange = { expectedDate = it },
+                        label = { Text("Expected date override (YYYY-MM-DD)") },
+                        placeholder = { Text("2026-12-30") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Notes (optional)") },
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                OutlinedTextField(
-                    value = expectedDate,
-                    onValueChange = { expectedDate = it },
-                    label = { Text("Expected date override (YYYY-MM-DD)") },
-                    placeholder = { Text("2026-12-30") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Notes (optional)") },
-                    maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
 
             Spacer(Modifier.height(4.dp))

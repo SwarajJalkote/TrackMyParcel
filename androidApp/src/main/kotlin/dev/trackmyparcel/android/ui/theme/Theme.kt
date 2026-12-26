@@ -57,6 +57,8 @@ object StatusColors {
     val Cancelled = Color(0xFF6B7280)
 }
 
+fun supportsDynamicColor(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
 @Composable
 fun TrackMyParcelTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -64,7 +66,7 @@ fun TrackMyParcelTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        dynamicColor && supportsDynamicColor() -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }

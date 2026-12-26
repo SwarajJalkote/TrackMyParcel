@@ -713,9 +713,13 @@ flowchart LR
    - Data & Privacy: Export JSON, Import JSON, Clear All Data.
    - About: MIT license, version, GitHub repo link, "No telemetry / local-only" statement.
 
-### Design Token Direction
-- Material 3 dynamic color (Android 12+) with clean fallback palette (slate/indigo neutral base + semantic status hues: emerald = *Delivered / Early*, amber = *Likely Late*, rose = *Delayed / Cancelled*, blue = *Arriving Today*).
-- Respect system dark theme and font scaling (`sp` everywhere, accessible contrast ratios ≥ 4.5:1, TalkBack content descriptions on all icon buttons & ETA range bars).
+### Design Token, Dark Mode, Version Adaptation & Motion Direction
+- **Material 3 across all supported Android versions (10–16+):** same M3 components, typography, shapes, edge-to-edge, and night splash theme (`res/values-night/themes.xml`) everywhere.
+- **Dynamic Color (Material You):** enabled by default on **Android 12+ (API 31+)** with a toggle in Settings (`useDynamicColor`); Android 10–11 cleanly falls back to the curated TrackMyParcel M3 Light/Dark palette.
+- **Explicit Theme Mode:** `System` / `Light` / `Dark` selector in Settings (`ThemeMode`), updating `enableEdgeToEdge` status/navigation bar icon contrast dynamically.
+- **Semantic Status Hues:** emerald = *Delivered / Early*, amber = *Likely Late*, rose = *Delayed / Cancelled*, blue = *Arriving Today*.
+- **Smooth Motion (`AppMotion` single owner):** horizontal slide+fade `NavHost` transitions, swipeable `HorizontalPager` synced with the 3-tab `TabRow`, `Modifier.animateItem()` on parcel lists, `animateFloatAsState` spring glide + `animateColorAsState` on `ParcelRouteFlowBar`, `AnimatedVisibility` on search/forms/progress bars, `animateContentSize()` on ETA summary card, and `android:enableOnBackInvokedCallback="true"` for Android 13+/14+ predictive back gestures.
+- Respect font scaling (`sp` everywhere, contrast ratios ≥ 4.5:1, TalkBack content descriptions on icon buttons & route flow bars).
 
 ---
 

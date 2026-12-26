@@ -6,12 +6,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,11 +25,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.trackmyparcel.android.notification.NotificationChannels
+import dev.trackmyparcel.android.settings.ThemeMode
 import dev.trackmyparcel.android.ui.MainViewModel
 import dev.trackmyparcel.android.ui.add.AddParcelSheet
 import dev.trackmyparcel.android.ui.detail.ParcelDetailScreen
 import dev.trackmyparcel.android.ui.home.HomeScreen
 import dev.trackmyparcel.android.ui.settings.SettingsScreen
+import dev.trackmyparcel.android.ui.theme.AppMotion
 import dev.trackmyparcel.android.ui.theme.TrackMyParcelTheme
 import dev.trackmyparcel.core.model.ParcelId
 
@@ -44,10 +49,42 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         setContent {
-            TrackMyParcelTheme {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    }
+                )
+                onDispose {}
+            }
+
+            TrackMyParcelTheme(
+                darkTheme = darkTheme,
+                dynamicColor = settings.useDynamicColor
+            ) {
                 val navController = rememberNavController()
                 val homeState by viewModel.homeState.collectAsStateWithLifecycle()
-                val settings by viewModel.settings.collectAsStateWithLifecycle()
                 val message by viewModel.message.collectAsStateWithLifecycle()
                 val snackbarHostState = remember { SnackbarHostState() }
                 var showAddSheet by remember { mutableStateOf(false) }
@@ -106,7 +143,14 @@ class MainActivity : ComponentActivity() {
                     pendingOpenParcelId = null
                 }
 
-                NavHost(navController = navController, startDestination = "home") {
+                NavHost(
+                    navController = navController,
+                    startDestination = "home",
+                    enterTransition = AppMotion.enterTransition,
+                    exitTransition = AppMotion.exitTransition,
+                    popEnterTransition = AppMotion.popEnterTransition,
+                    popExitTransition = AppMotion.popExitTransition
+                ) {
                     composable("home") {
                         HomeScreen(
                             state = homeState,

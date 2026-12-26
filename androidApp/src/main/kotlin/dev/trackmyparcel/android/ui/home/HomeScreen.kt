@@ -1,5 +1,10 @@
 package dev.trackmyparcel.android.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -43,10 +50,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,6 +88,23 @@ fun HomeScreen(
     onSettingsClick: () -> Unit
 ) {
     var searchOpen by remember { mutableStateOf(false) }
+    val pagerState = rememberPagerState(
+        initialPage = state.selectedSection.ordinal,
+        pageCount = { ParcelSection.entries.size }
+    )
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(pagerState.currentPage) {
+        val target = ParcelSection.entries[pagerState.currentPage]
+        if (target != state.selectedSection) {
+            onSelectSection(target)
+        }
+    }
+    LaunchedEffect(state.selectedSection) {
+        if (pagerState.currentPage != state.selectedSection.ordinal) {
+            pagerState.animateScrollToPage(state.selectedSection.ordinal)
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -103,7 +130,11 @@ fun HomeScreen(
                         }
                     }
                 )
-                if (searchOpen) {
+                AnimatedVisibility(
+                    visible = searchOpen,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = onSearchChange,
@@ -114,7 +145,7 @@ fun HomeScreen(
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     )
                 }
-                TabRow(selectedTabIndex = state.selectedSection.ordinal) {
+                TabRow(selectedTabIndex = pagerState.currentPage) {
                     ParcelSection.entries.forEach { section ->
                         val count = when (section) {
                             ParcelSection.IN_TRANSIT -> state.inTransitCount
@@ -122,8 +153,10 @@ fun HomeScreen(
                             ParcelSection.CANCELLED -> state.cancelledCount
                         }
                         Tab(
-                            selected = state.selectedSection == section,
-                            onClick = { onSelectSection(section) },
+                            selected = pagerState.currentPage == section.ordinal,
+                            onClick = {
+                                scope.launch { pagerState.animateScrollToPage(section.ordinal) }
+                            },
                             text = {
                                 Text(
                                     text = "${section.displayName} ($count)",
@@ -134,7 +167,7 @@ fun HomeScreen(
                         )
                     }
                 }
-                if (state.isRefreshing) {
+                AnimatedVisibility(visible = state.isRefreshing) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -145,29 +178,51 @@ fun HomeScreen(
             }
         }
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = state.isRefreshing,
-            onRefresh = onRefresh,
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-        ) {
-            if (state.visibleParcels.isEmpty()) {
-                EmptySectionState(section = state.selectedSection, hasQuery = state.searchQuery.isNotBlank())
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(state.visibleParcels, key = { it.id.value }) { parcel ->
-                        ParcelCard(
-                            parcel = parcel,
-                            courierLabel = courierName(parcel.courierId),
-                            onClick = { onParcelClick(parcel.id) }
-                        )
+        ) { pageIndex ->
+            val pageSection = ParcelSection.entries[pageIndex]
+            val q = state.searchQuery.trim().lowercase()
+            val pageParcels = state.allParcels
+                .filter { it.section == pageSection }
+                .filter { p ->
+                    q.isEmpty() ||
+                        p.title.lowercase().contains(q) ||
+                        p.trackingNumber?.lowercase()?.contains(q) == true ||
+                        p.courierId.value.lowercase().contains(q) ||
+                        p.destination?.label?.lowercase()?.contains(q) == true
+                }
+                .sortedWith(
+                    compareBy<Parcel> { it.effectiveExpectedDate ?: kotlinx.datetime.LocalDate(9999, 12, 31) }
+                        .thenByDescending { it.updatedAt }
+                )
+
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                if (pageParcels.isEmpty()) {
+                    EmptySectionState(section = pageSection, hasQuery = state.searchQuery.isNotBlank())
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(pageParcels, key = { it.id.value }) { parcel ->
+                            ParcelCard(
+                                parcel = parcel,
+                                courierLabel = courierName(parcel.courierId),
+                                onClick = { onParcelClick(parcel.id) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                        item { Spacer(Modifier.height(72.dp)) }
                     }
-                    item { Spacer(Modifier.height(72.dp)) }
                 }
             }
         }
@@ -178,7 +233,8 @@ fun HomeScreen(
 private fun ParcelCard(
     parcel: Parcel,
     courierLabel: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val badgeColor = when (parcel.stage) {
         ShipmentStage.DELIVERED -> StatusColors.Delivered
@@ -205,7 +261,7 @@ private fun ParcelCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {

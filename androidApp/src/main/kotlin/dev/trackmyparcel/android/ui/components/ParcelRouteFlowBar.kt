@@ -1,5 +1,7 @@
 package dev.trackmyparcel.android.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.trackmyparcel.android.ui.theme.AppMotion
 import dev.trackmyparcel.core.model.RouteProgress
 import dev.trackmyparcel.core.model.ShipmentStage
 
@@ -54,15 +58,25 @@ fun ParcelRouteFlowBar(
 
     val isCancelled = stage == ShipmentStage.CANCELLED || stage == ShipmentStage.RETURNED_TO_SENDER
     val isDelivered = stage == ShipmentStage.DELIVERED
-    val clampedFraction = route.fraction.coerceIn(0f, 1f)
+    val targetFraction = route.fraction.coerceIn(0f, 1f)
+    val clampedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = AppMotion.progressSpring(),
+        label = "route_progress_fraction"
+    )
     val trackBg = MaterialTheme.colorScheme.outlineVariant
     val surfaceColor = MaterialTheme.colorScheme.surface
-    val activeColor = if (isCancelled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f) else accentColor
+    val targetActiveColor = if (isCancelled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f) else accentColor
+    val activeColor by animateColorAsState(
+        targetValue = targetActiveColor,
+        animationSpec = AppMotion.colorSpring(),
+        label = "route_progress_color"
+    )
 
     val accessibilityLabel = when {
         isDelivered -> "Delivered from $originText to $destText"
         isCancelled -> "Shipment from $originText to $destText, ${stage.displayLabel}"
-        else -> "Route from $originText to $destText, currently at ${route.currentLabel ?: stage.displayLabel}, ${(clampedFraction * 100).toInt()} percent complete"
+        else -> "Route from $originText to $destText, currently at ${route.currentLabel ?: stage.displayLabel}, ${(targetFraction * 100).toInt()} percent complete"
     }
 
     Column(
