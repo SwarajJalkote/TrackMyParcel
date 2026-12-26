@@ -5,10 +5,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,24 +20,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddLink
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,11 +46,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.trackmyparcel.android.ui.components.CourierAvatar
+import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
+import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
+import dev.trackmyparcel.android.ui.theme.AppPalette
 import dev.trackmyparcel.core.model.GeoPlace
 import dev.trackmyparcel.core.parser.ParsedLink
 
@@ -55,6 +63,7 @@ import dev.trackmyparcel.core.parser.ParsedLink
 @Composable
 fun AddParcelSheet(
     initialInput: String = "",
+    defaultDestination: String = "",
     parseInput: (String) -> ParsedLink,
     searchCities: (String) -> List<GeoPlace>,
     onDismiss: () -> Unit,
@@ -71,7 +80,7 @@ fun AddParcelSheet(
 
     var rawInput by remember(initialInput) { mutableStateOf(initialInput) }
     var title by remember { mutableStateOf("") }
-    var destination by remember { mutableStateOf("") }
+    var destination by remember(defaultDestination) { mutableStateOf(defaultDestination) }
     var expectedDate by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var showDetails by remember { mutableStateOf(false) }
@@ -93,102 +102,180 @@ fun AddParcelSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column {
+            // Title + circular X button matching mockup 2
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text(
-                    text = "Track a parcel",
+                    text = "Add parcel",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = "Paste a tracking URL, SMS text, or bare courier ID.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                GlassCircleIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    onClick = onDismiss,
+                    size = 36.dp
                 )
             }
 
-            OutlinedTextField(
-                value = rawInput,
-                onValueChange = { rawInput = it },
-                label = { Text("Tracking link or ID") },
-                placeholder = { Text("https://shiprocket.co/tracking/...") },
-                leadingIcon = { Icon(Icons.Rounded.AddLink, contentDescription = null) },
-                trailingIcon = {
-                    TextButton(onClick = {
-                        clipboard.getText()?.text?.let { rawInput = it }
-                    }) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Paste")
-                    }
-                },
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth(),
-                maxLines = 3
-            )
+            // Glowing purple-outlined Tracking link input with inline Paste pill
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(
+                        width = 1.6.dp,
+                        brush = Brush.horizontalGradient(
+                            listOf(AppPalette.BrandBlue, AppPalette.BrandViolet)
+                        ),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            ) {
+                TextField(
+                    value = rawInput,
+                    onValueChange = { rawInput = it },
+                    label = { Text("Tracking link or ID", color = MaterialTheme.colorScheme.primary) },
+                    placeholder = { Text("https://example.com/track/...") },
+                    singleLine = true,
+                    trailingIcon = {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(AppPalette.BrandBlue, AppPalette.BrandViolet)
+                                    )
+                                )
+                                .clickable {
+                                    clipboard.getText()?.text?.let { rawInput = it }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                        ) {
+                            Text(
+                                text = "Paste",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
+            // Gradient Detected Banner with white squircle icon & emerald checkmark
             AnimatedVisibility(
                 visible = rawInput.isNotBlank(),
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(12.dp)
-                    ) {
-                        CourierAvatar(
-                            courierId = parsed.courierId,
-                            displayName = parsed.courierDisplayName,
-                            size = 40.dp
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = parsed.courierDisplayName +
-                                    (parsed.trackingNumber?.let { " • $it" } ?: ""),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF392B6B), Color(0xFF21203E))
                             )
-                            if (parsed.canonicalUrl != null) {
-                                Text(
-                                    text = parsed.canonicalUrl!!,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        )
+                        .border(1.dp, Color(0xFF4C3E82), RoundedCornerShape(20.dp))
+                        .padding(14.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Inventory2,
+                            contentDescription = null,
+                            tint = AppPalette.BrandBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Detected: ${parsed.courierDisplayName}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = parsed.canonicalUrl?.removePrefix("https://")
+                                ?: parsed.trackingNumber
+                                ?: "Ready to track",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = AppPalette.Emerald,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
 
+            // Borderless filled Name (optional) input
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Nickname (optional)") },
-                placeholder = { Text(parsed.suggestedTitle ?: "e.g., Mechanical Keyboard") },
+                placeholder = { Text("Name (optional)") },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedBorderColor = AppPalette.BrandViolet
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            FilledTonalButton(
-                onClick = { showDetails = !showDetails },
-                shape = RoundedCornerShape(14.dp)
+            // Expandable destination & ETA link
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { showDetails = !showDetails }
+                    .padding(vertical = 4.dp)
             ) {
-                Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = AppPalette.BrandBlue,
+                    modifier = Modifier.size(18.dp)
+                )
                 Spacer(Modifier.width(6.dp))
-                Text(if (showDetails) "Hide ETA & destination" else "Add destination & expected date")
+                Text(
+                    text = if (showDetails) "Hide destination & expected date" else "Add destination & expected date",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
             AnimatedVisibility(
@@ -202,9 +289,8 @@ fun AddParcelSheet(
                         onValueChange = { destination = it },
                         label = { Text("Destination city") },
                         placeholder = { Text("e.g., Pune, IN") },
-                        leadingIcon = { Icon(Icons.Rounded.LocationOn, contentDescription = null) },
                         singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     AnimatedVisibility(visible = citySuggestions.isNotEmpty()) {
@@ -229,14 +315,14 @@ fun AddParcelSheet(
                         label = { Text("Expected date override (YYYY-MM-DD)") },
                         placeholder = { Text("2026-12-30") },
                         singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it },
                         label = { Text("Notes (optional)") },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         maxLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -244,22 +330,34 @@ fun AddParcelSheet(
             }
 
             Spacer(Modifier.height(6.dp))
+
+            // Bottom row: Cancel pill + glowing gradient Track button
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(0.6f)
-                ) { Text("Cancel") }
-                Button(
-                    onClick = { onSubmit(rawInput, title, destination, expectedDate, notes) },
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(0.78f)
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(onClick = onDismiss)
+                ) {
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                GradientPrimaryButton(
+                    text = "Track",
                     enabled = rawInput.isNotBlank(),
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    modifier = Modifier.weight(1.4f)
-                ) { Text("Start tracking", fontWeight = FontWeight.Bold) }
+                    onClick = { onSubmit(rawInput, title, destination, expectedDate, notes) },
+                    modifier = Modifier.weight(1.22f)
+                )
             }
         }
     }

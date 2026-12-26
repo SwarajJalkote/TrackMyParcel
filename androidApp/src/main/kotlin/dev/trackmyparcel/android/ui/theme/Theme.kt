@@ -17,59 +17,75 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF2B54FF),
+/** Curated obsidian-indigo dark palette matching the reference mockups. */
+private val DarkColors = darkColorScheme(
+    primary = Color(0xFF7B73FF),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDDE5FF),
-    onPrimaryContainer = Color(0xFF001453),
-    secondary = Color(0xFF535D78),
+    primaryContainer = Color(0xFF2B285A),
+    onPrimaryContainer = Color(0xFFE7E4FF),
+    secondary = Color(0xFF9EA2BA),
+    onSecondary = Color(0xFF141522),
+    secondaryContainer = Color(0xFF1E1F2E),
+    onSecondaryContainer = Color(0xFFE4E6F5),
+    tertiary = Color(0xFF22D39A),
+    onTertiary = Color(0xFF00291D),
+    background = Color(0xFF0A0A12),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF151520),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF1F202E),
+    onSurfaceVariant = Color(0xFF9698AD),
+    outlineVariant = Color(0xFF2B2C3D),
+    error = Color(0xFFFF6B6B)
+)
+
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF5358FF),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE4E5FF),
+    onPrimaryContainer = Color(0xFF13134F),
+    secondary = Color(0xFF5A5F7A),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE3E8F6),
-    onSecondaryContainer = Color(0xFF141C31),
-    tertiary = Color(0xFF0EA5A4),
+    secondaryContainer = Color(0xFFECEEF7),
+    onSecondaryContainer = Color(0xFF181B2C),
+    tertiary = Color(0xFF10B981),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFCCFBF1),
-    onTertiaryContainer = Color(0xFF042F2E),
-    background = Color(0xFFF3F5FC),
-    onBackground = Color(0xFF111622),
+    background = Color(0xFFF3F4FA),
+    onBackground = Color(0xFF111322),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF111622),
-    surfaceVariant = Color(0xFFE7ECF7),
-    onSurfaceVariant = Color(0xFF475069),
-    outlineVariant = Color(0xFFCFD6E6),
+    onSurface = Color(0xFF111322),
+    surfaceVariant = Color(0xFFE8EAF3),
+    onSurfaceVariant = Color(0xFF5E6278),
+    outlineVariant = Color(0xFFD5D9E8),
     error = Color(0xFFDC2626)
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFB4C5FF),
-    onPrimary = Color(0xFF00257B),
-    primaryContainer = Color(0xFF1D3FA8),
-    onPrimaryContainer = Color(0xFFDDE5FF),
-    secondary = Color(0xFFBBC5E0),
-    onSecondary = Color(0xFF232E47),
-    secondaryContainer = Color(0xFF29324A),
-    onSecondaryContainer = Color(0xFFE3E8F6),
-    tertiary = Color(0xFF5EEAD4),
-    onTertiary = Color(0xFF003736),
-    tertiaryContainer = Color(0xFF0F4C4C),
-    onTertiaryContainer = Color(0xFFCCFBF1),
-    background = Color(0xFF0B0F17),
-    onBackground = Color(0xFFE8ECF5),
-    surface = Color(0xFF141A26),
-    onSurface = Color(0xFFE8ECF5),
-    surfaceVariant = Color(0xFF1E2638),
-    onSurfaceVariant = Color(0xFFB0BACF),
-    outlineVariant = Color(0xFF2F3A52),
-    error = Color(0xFFFF8A80)
-)
+object AppPalette {
+    val Emerald = Color(0xFF22C58B)
+    val WarningYellow = Color(0xFFFCD34D)
+    val WarningText = Color(0xFF1D1800)
+    val BrandBlue = Color(0xFF4F78FF)
+    val BrandViolet = Color(0xFF8355FF)
+    val SunsetStart = Color(0xFFD6451A)
+    val SunsetEnd = Color(0xFFD61E5C)
+    val TealStart = Color(0xFF0E9F6E)
+    val TealEnd = Color(0xFF047481)
+    val SlateCardStart = Color(0xFF1E1F2B)
+    val SlateCardEnd = Color(0xFF14151E)
+    val CardBorderSubtle = Color(0xFF2B2C3B)
+    val TopRadialGlow = Color(0xFF261E56)
+    val FixWarnStart = Color(0xFF3A2A10)
+    val FixWarnEnd = Color(0xFF211610)
+    val FixWarnBorder = Color(0xFF5C4018)
+}
 
 object StatusColors {
-    val ArrivingToday = Color(0xFF2563EB)
-    val Early = Color(0xFF10B981)
-    val OnTrack = Color(0xFF0EA5E9)
+    val ArrivingToday = Color(0xFF5B6EFF)
+    val Early = Color(0xFF22C58B)
+    val OnTrack = Color(0xFFE03E52)
     val LikelyLate = Color(0xFFF59E0B)
     val Delayed = Color(0xFFEF4444)
-    val Delivered = Color(0xFF10B981)
+    val Delivered = Color(0xFF22C58B)
     val Cancelled = Color(0xFF64748B)
 }
 
@@ -81,6 +97,12 @@ private val ExpressiveShapes = Shapes(
 )
 
 private val ExpressiveTypography = Typography(
+    displaySmall = TextStyle(
+        fontSize = 38.sp,
+        lineHeight = 42.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.8).sp
+    ),
     headlineLarge = TextStyle(
         fontSize = 30.sp,
         lineHeight = 36.sp,
@@ -102,28 +124,30 @@ private val ExpressiveTypography = Typography(
     titleLarge = TextStyle(
         fontSize = 20.sp,
         lineHeight = 26.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontSize = 16.sp,
         lineHeight = 22.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.Bold
     ),
     labelLarge = TextStyle(
-        fontSize = 13.sp,
+        fontSize = 14.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.SemiBold
+    ),
+    labelSmall = TextStyle(
+        fontSize = 11.5.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Medium
     )
 )
 
-/**
- * Android 14+ (minSdk = 34): Material You dynamic color is natively supported on every device.
- */
 @Composable
 fun TrackMyParcelTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (dynamicColor) {

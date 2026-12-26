@@ -72,7 +72,7 @@ object WorkScheduler {
 
     fun applySettings(context: Context, settings: AppSettings) {
         val wm = WorkManager.getInstance(context)
-        if (settings.syncIntervalHours <= 0) {
+        if (!settings.autoRefreshEnabled || settings.syncIntervalHours <= 0) {
             wm.cancelUniqueWork(WORK_PERIODIC_SYNC)
         } else {
             val constraints = Constraints.Builder()

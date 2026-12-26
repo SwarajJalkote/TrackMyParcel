@@ -28,6 +28,7 @@ import dev.trackmyparcel.android.settings.ThemeMode
 import dev.trackmyparcel.android.ui.MainViewModel
 import dev.trackmyparcel.android.ui.add.AddParcelSheet
 import dev.trackmyparcel.android.ui.detail.ParcelDetailScreen
+import dev.trackmyparcel.android.ui.fix.FixTrackingScreen
 import dev.trackmyparcel.android.ui.home.HomeScreen
 import dev.trackmyparcel.android.ui.settings.SettingsScreen
 import dev.trackmyparcel.android.ui.theme.AppMotion
@@ -164,6 +165,7 @@ class MainActivity : ComponentActivity() {
                                 showAddSheet = true
                             },
                             onParcelClick = { id -> navController.navigate("detail/${id.value}") },
+                            onFixTrackingClick = { id -> navController.navigate("fix/${id.value}") },
                             onSettingsClick = { navController.navigate("settings") }
                         )
                     }
@@ -175,14 +177,35 @@ class MainActivity : ComponentActivity() {
                                 parcel = parcel,
                                 courierLabel = viewModel.courierDisplayName(parcel.courierId),
                                 onBack = { navController.popBackStack() },
+                                onShare = { text -> shareText(text) },
                                 onRefresh = { viewModel.refreshParcel(parcel.id) },
                                 onOpenUrl = { url -> openHttpsUrl(url) },
+                                onFixTracking = { navController.navigate("fix/${parcel.id.value}") },
                                 onMarkStage = { stage -> viewModel.markStage(parcel.id, stage) },
                                 onUpdateUserFields = { title, dest, eta, notes ->
                                     viewModel.updateParcel(parcel.id, title, dest, eta, notes)
                                 },
                                 onDelete = {
                                     viewModel.deleteParcel(parcel.id)
+                                    navController.popBackStack()
+                                }
+                            )
+                        }
+                    }
+                    composable("fix/{parcelId}") { entry ->
+                        val id = entry.arguments?.getString("parcelId") ?: return@composable
+                        val parcel = homeState.allParcels.firstOrNull { it.id == ParcelId(id) }
+                        if (parcel != null) {
+                            FixTrackingScreen(
+                                parcel = parcel,
+                                courierLabel = viewModel.courierDisplayName(parcel.courierId),
+                                onBack = { navController.popBackStack() },
+                                onRetryFetch = { newInput ->
+                                    viewModel.updateTrackingAndRetry(parcel.id, newInput)
+                                },
+                                onOpenCourierPage = { url -> openHttpsUrl(url) },
+                                onSaveManualStage = { stage ->
+                                    viewModel.markStage(parcel.id, stage)
                                     navController.popBackStack()
                                 }
                             )
@@ -207,6 +230,7 @@ class MainActivity : ComponentActivity() {
                             onImportClick = {
                                 openBackupLauncher.launch(arrayOf("application/json"))
                             },
+                            onClearDelivered = viewModel::clearDelivered,
                             onClearAll = viewModel::clearAllData,
                             onBack = { navController.popBackStack() }
                         )
@@ -216,6 +240,7 @@ class MainActivity : ComponentActivity() {
                 if (showAddSheet) {
                     AddParcelSheet(
                         initialInput = addSheetPrefill,
+                        defaultDestination = settings.defaultDestination,
                         parseInput = viewModel::parseInput,
                         searchCities = viewModel::searchCities,
                         onDismiss = { showAddSheet = false },
@@ -258,5 +283,13 @@ class MainActivity : ComponentActivity() {
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
+    }
+
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        runCatching { startActivity(Intent.createChooser(send, "Share tracking link")) }
     }
 }

@@ -269,6 +269,38 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun clearDelivered() {
+        viewModelScope.launch {
+            container.repository.clearDelivered()
+            _message.value = "Cleared delivered parcels"
+        }
+    }
+
+    fun updateTrackingAndRetry(id: ParcelId, rawInput: String) {
+        viewModelScope.launch {
+            isRefreshing.value = true
+            val parsed = container.linkParser.parse(rawInput)
+            val trackingUrl = parsed.canonicalUrl ?: rawInput.trim()
+            container.repository.updateTrackingIdentity(
+                id = id,
+                trackingUrl = trackingUrl,
+                canonicalUrl = parsed.canonicalUrl,
+                courierId = parsed.courierId,
+                trackingNumber = parsed.trackingNumber
+            )
+            val result = runCatching {
+                container.syncEngine.refreshParcel(id, SyncTrigger.USER_PULL)
+            }.getOrNull()
+            notifyTodayIfNeeded()
+            isRefreshing.value = false
+            _message.value = if (result is dev.trackmyparcel.core.provider.FetchResult.Updated) {
+                "Tracking updated!"
+            } else {
+                "Still couldn't auto-fetch — try opening courier page"
+            }
+        }
+    }
+
     fun clearAllData() {
         viewModelScope.launch {
             container.repository.clearAll()

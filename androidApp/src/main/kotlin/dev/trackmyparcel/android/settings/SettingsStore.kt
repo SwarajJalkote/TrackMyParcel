@@ -20,14 +20,17 @@ enum class ThemeMode(val label: String) {
 }
 
 data class AppSettings(
-    val syncIntervalHours: Int = 12,        // 0 = Off, 6, 12, 24
+    val autoRefreshEnabled: Boolean = true,
+    val syncIntervalHours: Int = 1,         // 1, 6, 12, 24 (0 = off via autoRefreshEnabled)
     val notifyDeliveringToday: Boolean = true,
-    val notifyStatusChanges: Boolean = false,
+    val notifyDelaysAndErrors: Boolean = true,
+    val notifyDelivered: Boolean = false,
+    val defaultDestination: String = "",
     val morningAlertHour: Int = 8,
     val morningAlertMinute: Int = 30,
     val notificationPromptShown: Boolean = false,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val useDynamicColor: Boolean = true
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val useDynamicColor: Boolean = false
 )
 
 /**
@@ -40,24 +43,30 @@ class SettingsStore(context: Context) {
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
     private fun load(): AppSettings = AppSettings(
-        syncIntervalHours = prefs.getInt(KEY_SYNC_INTERVAL, 12),
+        autoRefreshEnabled = prefs.getBoolean(KEY_AUTO_REFRESH, true),
+        syncIntervalHours = prefs.getInt(KEY_SYNC_INTERVAL, 1),
         notifyDeliveringToday = prefs.getBoolean(KEY_NOTIFY_TODAY, true),
-        notifyStatusChanges = prefs.getBoolean(KEY_NOTIFY_UPDATES, false),
+        notifyDelaysAndErrors = prefs.getBoolean(KEY_NOTIFY_DELAYS, true),
+        notifyDelivered = prefs.getBoolean(KEY_NOTIFY_DELIVERED, false),
+        defaultDestination = prefs.getString(KEY_DEFAULT_DEST, "").orEmpty(),
         morningAlertHour = prefs.getInt(KEY_ALERT_HOUR, 8),
         morningAlertMinute = prefs.getInt(KEY_ALERT_MINUTE, 30),
         notificationPromptShown = prefs.getBoolean(KEY_NOTIF_PROMPT_SHOWN, false),
         themeMode = prefs.getString(KEY_THEME_MODE, null)
             ?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
-            ?: ThemeMode.SYSTEM,
-        useDynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true)
+            ?: ThemeMode.DARK,
+        useDynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, false)
     )
 
     fun update(transform: (AppSettings) -> AppSettings) {
         val next = transform(_settings.value)
         prefs.edit()
+            .putBoolean(KEY_AUTO_REFRESH, next.autoRefreshEnabled)
             .putInt(KEY_SYNC_INTERVAL, next.syncIntervalHours)
             .putBoolean(KEY_NOTIFY_TODAY, next.notifyDeliveringToday)
-            .putBoolean(KEY_NOTIFY_UPDATES, next.notifyStatusChanges)
+            .putBoolean(KEY_NOTIFY_DELAYS, next.notifyDelaysAndErrors)
+            .putBoolean(KEY_NOTIFY_DELIVERED, next.notifyDelivered)
+            .putString(KEY_DEFAULT_DEST, next.defaultDestination)
             .putInt(KEY_ALERT_HOUR, next.morningAlertHour)
             .putInt(KEY_ALERT_MINUTE, next.morningAlertMinute)
             .putBoolean(KEY_NOTIF_PROMPT_SHOWN, next.notificationPromptShown)
@@ -119,9 +128,12 @@ class SettingsStore(context: Context) {
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "trackmyparcel_byok_key"
+        private const val KEY_AUTO_REFRESH = "auto_refresh_enabled"
         private const val KEY_SYNC_INTERVAL = "sync_interval_hours"
         private const val KEY_NOTIFY_TODAY = "notify_delivering_today"
-        private const val KEY_NOTIFY_UPDATES = "notify_status_changes"
+        private const val KEY_NOTIFY_DELAYS = "notify_delays_errors"
+        private const val KEY_NOTIFY_DELIVERED = "notify_delivered"
+        private const val KEY_DEFAULT_DEST = "default_destination"
         private const val KEY_ALERT_HOUR = "morning_alert_hour"
         private const val KEY_ALERT_MINUTE = "morning_alert_minute"
         private const val KEY_NOTIF_PROMPT_SHOWN = "notif_prompt_shown"

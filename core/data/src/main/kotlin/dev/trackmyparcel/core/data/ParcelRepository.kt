@@ -83,11 +83,19 @@ interface ParcelRepository {
     suspend fun getEtag(id: ParcelId): String?
     suspend fun addOrGetExisting(draft: NewParcelDraft): AddResult
     suspend fun updateUserFields(id: ParcelId, update: UserParcelUpdate)
+    suspend fun updateTrackingIdentity(
+        id: ParcelId,
+        trackingUrl: String,
+        canonicalUrl: String?,
+        courierId: CourierId,
+        trackingNumber: String?
+    )
     suspend fun markStageManually(id: ParcelId, stage: ShipmentStage, deliveredDate: LocalDate? = null)
     suspend fun applySyncResult(id: ParcelId, capability: ProviderCapability, result: FetchResult, now: Instant)
     suspend fun markTodayNotified(ids: List<ParcelId>, date: LocalDate)
     suspend fun markStageNotified(id: ParcelId, stage: ShipmentStage)
     suspend fun delete(id: ParcelId)
+    suspend fun clearDelivered()
     suspend fun clearAll()
     suspend fun exportJson(): String
     suspend fun importJson(rawJson: String): ImportSummary
@@ -213,6 +221,23 @@ class SqlDelightParcelRepository(
         )
     }
 
+    override suspend fun updateTrackingIdentity(
+        id: ParcelId,
+        trackingUrl: String,
+        canonicalUrl: String?,
+        courierId: CourierId,
+        trackingNumber: String?
+    ) = withContext(ioDispatcher) {
+        queries.updateTrackingIdentity(
+            tracking_url = trackingUrl.trim(),
+            canonical_url = canonicalUrl,
+            courier_id = courierId.value,
+            tracking_number = trackingNumber?.trim()?.ifEmpty { null },
+            updated_at = clock.now().toEpochMilliseconds(),
+            id = id.value
+        )
+    }
+
     override suspend fun markStageManually(
         id: ParcelId,
         stage: ShipmentStage,
@@ -318,6 +343,10 @@ class SqlDelightParcelRepository(
 
     override suspend fun delete(id: ParcelId) = withContext(ioDispatcher) {
         queries.deleteParcel(id.value)
+    }
+
+    override suspend fun clearDelivered() = withContext(ioDispatcher) {
+        queries.deleteDeliveredParcels()
     }
 
     override suspend fun clearAll() = withContext(ioDispatcher) {

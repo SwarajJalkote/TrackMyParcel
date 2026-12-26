@@ -149,6 +149,18 @@ DELETE FROM parcels WHERE id = ?;
 deleteAllParcels:
 DELETE FROM parcels;
 
+deleteDeliveredParcels:
+DELETE FROM parcels WHERE stage = 'DELIVERED';
+
+updateTrackingIdentity:
+UPDATE parcels
+SET tracking_url = ?,
+    canonical_url = ?,
+    courier_id = ?,
+    tracking_number = ?,
+    updated_at = ?
+WHERE id = ?;
+
 selectHostRateLimit:
 SELECT * FROM host_rate_limits WHERE host = ?;
 
