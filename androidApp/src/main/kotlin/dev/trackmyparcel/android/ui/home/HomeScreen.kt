@@ -1,9 +1,19 @@
 package dev.trackmyparcel.android.ui.home
 
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,7 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +69,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,6 +82,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +101,7 @@ import dev.trackmyparcel.core.model.Parcel
 import dev.trackmyparcel.core.model.ParcelId
 import dev.trackmyparcel.core.model.ParcelSection
 import dev.trackmyparcel.core.model.ShipmentStage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -106,11 +119,51 @@ fun HomeScreen(
     onFixTrackingClick: (ParcelId) -> Unit,
     onSettingsClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val reduceMotion = remember {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+
     val pagerState = rememberPagerState(
         initialPage = state.selectedSection.ordinal,
         pageCount = { ParcelSection.entries.size }
     )
     val scope = rememberCoroutineScope()
+    var refreshTurns by remember { mutableIntStateOf(0) }
+    val refreshRotation by animateFloatAsState(
+        targetValue = refreshTurns * 360f,
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        label = "refresh_spin"
+    )
+
+    // Drifting ambient glow blob matching `.blob` (9s ease-in-out alternate)
+    val drift = rememberInfiniteTransition(label = "bg_blob_drift")
+    val blobX by if (!reduceMotion) {
+        drift.animateFloat(
+            initialValue = 0f,
+            targetValue = 40f,
+            animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "blob_x"
+        )
+    } else remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val blobY by if (!reduceMotion) {
+        drift.animateFloat(
+            initialValue = 0f,
+            targetValue = 30f,
+            animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "blob_y"
+        )
+    } else remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val blobScale by if (!reduceMotion) {
+        drift.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.25f,
+            animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "blob_scale"
+        )
+    } else remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
 
     LaunchedEffect(pagerState.currentPage) {
         val target = ParcelSection.entries[pagerState.currentPage]
@@ -129,19 +182,22 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Subtle radial violet glow behind header (matching mockup 1)
+        // Drifting top-left radial glow blob (`#4F6BFF` at 30% opacity)
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(340.dp)
+                .offset(x = (-80).dp, y = (-96).dp)
+                .size(288.dp)
+                .graphicsLayer {
+                    translationX = blobX * density
+                    translationY = blobY * density
+                    scaleX = blobScale
+                    scaleY = blobScale
+                }
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(
-                            AppPalette.TopRadialGlow.copy(alpha = 0.52f),
-                            Color.Transparent
-                        ),
-                        radius = 780f
-                    )
+                        colors = listOf(AppPalette.TopRadialGlow.copy(alpha = 0.34f), Color.Transparent)
+                    ),
+                    shape = CircleShape
                 )
         )
 
@@ -150,7 +206,7 @@ fun HomeScreen(
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = 84.dp)
+                    modifier = Modifier.padding(bottom = 92.dp)
                 )
             }
         ) { _ ->
@@ -169,39 +225,43 @@ fun HomeScreen(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .shadow(
-                                elevation = 12.dp,
+                                elevation = 14.dp,
                                 shape = RoundedCornerShape(14.dp),
-                                ambientColor = AppPalette.BrandViolet,
-                                spotColor = AppPalette.BrandViolet
+                                ambientColor = AppPalette.BrandBlue,
+                                spotColor = AppPalette.BrandVioletLight
                             )
                             .clip(RoundedCornerShape(14.dp))
                             .background(
-                                Brush.linearGradient(listOf(AppPalette.BrandBlue, AppPalette.BrandViolet))
+                                Brush.linearGradient(listOf(AppPalette.BrandBlue, AppPalette.BrandVioletLight))
                             )
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Inventory2,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         text = "TrackMyParcel",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.weight(1f)
                     )
                     GlassCircleIconButton(
                         icon = Icons.Rounded.Refresh,
                         contentDescription = "Refresh parcels",
-                        onClick = onRefresh
+                        onClick = {
+                            refreshTurns++
+                            onRefresh()
+                        },
+                        modifier = Modifier.graphicsLayer { rotationZ = refreshRotation }
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     GlassCircleIconButton(
                         icon = Icons.Rounded.Settings,
                         contentDescription = "Settings",
@@ -209,7 +269,7 @@ fun HomeScreen(
                     )
                 }
 
-                // Segmented white-pill tabs
+                // Segmented white-pill tabs with bouncy thumb
                 SegmentedWhitePillTabs(
                     selectedIndex = pagerState.currentPage,
                     counts = listOf(state.inTransitCount, state.deliveredCount, state.cancelledCount),
@@ -225,7 +285,7 @@ fun HomeScreen(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     LinearProgressIndicator(
-                        color = AppPalette.BrandViolet,
+                        color = AppPalette.BrandVioletLight,
                         trackColor = Color.Transparent,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -258,29 +318,36 @@ fun HomeScreen(
 
                     PullToRefreshBox(
                         isRefreshing = state.isRefreshing,
-                        onRefresh = onRefresh,
+                        onRefresh = {
+                            refreshTurns++
+                            onRefresh()
+                        },
                         modifier = Modifier.fillMaxSize()
                     ) {
                         if (pageParcels.isEmpty()) {
-                            EmptyStatePanel(
-                                section = pageSection,
-                                hasQuery = state.searchQuery.isNotBlank()
-                            )
+                            Box(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                                EmptyStateGlassCard(
+                                    section = pageSection,
+                                    hasQuery = state.searchQuery.isNotBlank()
+                                )
+                            }
                         } else {
                             LazyColumn(
                                 contentPadding = PaddingValues(
                                     start = 20.dp,
                                     end = 20.dp,
                                     top = 14.dp,
-                                    bottom = 120.dp
+                                    bottom = 128.dp
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                items(pageParcels, key = { it.id.value }) { parcel ->
+                                itemsIndexed(pageParcels, key = { _, p -> p.id.value }) { idx, parcel ->
                                     GradientParcelCard(
                                         parcel = parcel,
                                         courierLabel = courierName(parcel.courierId),
+                                        entranceDelayMs = (idx.coerceAtMost(4)) * 100,
+                                        reduceMotion = reduceMotion,
                                         onClick = { onParcelClick(parcel.id) },
                                         onFixClick = { onFixTrackingClick(parcel.id) },
                                         modifier = Modifier.animateItem()
@@ -293,29 +360,35 @@ fun HomeScreen(
             }
         }
 
-        // Bottom floating Search pill + glowing gradient + FAB (matching mockup 1)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+        // Bottom fade scrim + centered Search pill + glowing + FAB matching HTML footer
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.background
+                        )
+                    )
+                )
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 24.dp, bottom = 18.dp)
         ) {
-            Spacer(Modifier.width(56.dp))
+            // Centered 176.dp Search pill
             Box(
                 contentAlignment = Alignment.CenterStart,
                 modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp)
+                    .align(Alignment.Center)
+                    .width(184.dp)
+                    .height(54.dp)
+                    .shadow(16.dp, RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                        RoundedCornerShape(999.dp)
-                    )
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
+                    .border(1.dp, AppPalette.CardBorderSubtle, RoundedCornerShape(999.dp))
                     .padding(horizontal = 18.dp)
             ) {
                 Row(
@@ -326,14 +399,14 @@ fun HomeScreen(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(10.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (state.searchQuery.isEmpty()) {
                             Text(
                                 text = "Search",
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -341,10 +414,11 @@ fun HomeScreen(
                             value = state.searchQuery,
                             onValueChange = onSearchChange,
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 15.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
-                            cursorBrush = SolidColor(AppPalette.BrandViolet),
+                            cursorBrush = SolidColor(AppPalette.BrandVioletLight),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -354,27 +428,28 @@ fun HomeScreen(
                             contentDescription = "Clear search",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(16.dp)
                                 .clickable { onSearchChange("") }
                         )
                     }
                 }
             }
-            Spacer(Modifier.width(14.dp))
-            // Glowing circular + button
+
+            // Right-aligned glowing circular + FAB
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(56.dp)
+                    .align(Alignment.CenterEnd)
+                    .size(54.dp)
                     .shadow(
-                        elevation = 16.dp,
+                        elevation = 18.dp,
                         shape = CircleShape,
-                        ambientColor = AppPalette.BrandViolet,
-                        spotColor = AppPalette.BrandViolet
+                        ambientColor = AppPalette.BrandBlue,
+                        spotColor = AppPalette.BrandVioletLight
                     )
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(listOf(AppPalette.BrandBlue, AppPalette.BrandViolet))
+                        Brush.linearGradient(listOf(AppPalette.BrandBlue, AppPalette.BrandVioletLight))
                     )
                     .clickable(onClick = onAddClick)
             ) {
@@ -382,7 +457,7 @@ fun HomeScreen(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = "Add parcel",
                     tint = Color.White,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
@@ -399,23 +474,23 @@ private fun SegmentedWhitePillTabs(
     val sections = ParcelSection.entries
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = modifier.fillMaxWidth()
+        color = Color.White.copy(alpha = 0.07f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        modifier = modifier.fillMaxWidth().height(44.dp)
     ) {
         BoxWithConstraints(modifier = Modifier.padding(4.dp)) {
             val tabWidth = maxWidth / sections.size
+            // Bouncy thumb matching cubic-bezier(.3, 1.3, .5, 1)
             val offset by animateDpAsState(
                 targetValue = tabWidth * selectedIndex,
-                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 420f),
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f),
                 label = "pill_tab_offset"
             )
-            // Solid white active pill (dark ink) matching mockup 1
             Box(
                 modifier = Modifier
                     .offset(x = offset)
                     .width(tabWidth)
-                    .height(38.dp)
+                    .height(36.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color.White)
             )
@@ -426,7 +501,7 @@ private fun SegmentedWhitePillTabs(
                     val count = counts[index]
                     val label = if (count > 0) "${section.displayName} · $count" else section.displayName
                     val textColor by animateColorAsState(
-                        targetValue = if (selected) Color(0xFF0E0E18) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        targetValue = if (selected) Color.Black else Color.White.copy(alpha = 0.6f),
                         animationSpec = AppMotion.colorSpec(),
                         label = "tab_label_color"
                     )
@@ -434,7 +509,7 @@ private fun SegmentedWhitePillTabs(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .width(tabWidth)
-                            .height(38.dp)
+                            .height(36.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -444,7 +519,7 @@ private fun SegmentedWhitePillTabs(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = textColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -460,6 +535,8 @@ private fun SegmentedWhitePillTabs(
 private fun GradientParcelCard(
     parcel: Parcel,
     courierLabel: String,
+    entranceDelayMs: Int,
+    reduceMotion: Boolean,
     onClick: () -> Unit,
     onFixClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -468,10 +545,23 @@ private fun GradientParcelCard(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
+        targetValue = if (pressed) 0.97f else 1f,
         animationSpec = AppMotion.pressSpring(),
         label = "gradient_card_scale"
     )
+
+    // Staggered `.rise` entrance animation
+    val riseProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(parcel.id.value) {
+        if (!reduceMotion && riseProgress.value < 1f) {
+            delay(entranceDelayMs.toLong())
+            riseProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
+
     val hasFetchError = !parcel.stage.isTerminal && parcel.sync.lastError != null
     val expected = parcel.effectiveExpectedDate
     val etaText = when {
@@ -481,48 +571,52 @@ private fun GradientParcelCard(
         else -> "No date yet"
     }
 
+    // Shared 176.dp card height matching HTML `.card`
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(26.dp))
+            .height(176.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = riseProgress.value.coerceIn(0f, 1f)
+                translationY = (1f - riseProgress.value) * 24.dp.toPx()
+            }
+            .clip(RoundedCornerShape(24.dp))
             .background(style.brush)
-            .then(
-                if (style.isDarkGlass) {
-                    Modifier.border(1.dp, AppPalette.CardBorderSubtle, RoundedCornerShape(26.dp))
-                } else {
-                    Modifier
-                }
-            )
+            .border(1.dp, AppPalette.CardBorderSubtle, RoundedCornerShape(24.dp))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             )
-            .padding(20.dp)
+            .padding(16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            // Top row: translucent icon squircle + title + courier subtitle
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Top row (h-10)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(Color.White.copy(alpha = if (style.isDarkGlass) 0.09f else 0.22f))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = if (style.isDarkGlass) 0.1f else 0.2f))
                 ) {
                     Icon(
                         imageVector = parcelCategoryIcon(parcel.title),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = parcel.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
@@ -531,23 +625,24 @@ private fun GradientParcelCard(
                     Text(
                         text = listOfNotNull(courierLabel, parcel.trackingNumber?.let { "#$it" })
                             .joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                        color = Color.White.copy(alpha = if (style.isDarkGlass) 0.55f else 0.85f),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                        color = Color.White.copy(alpha = if (style.isDarkGlass) 0.55f else 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // Middle row: Large bold ETA + right-side status pill
+            // Middle row (h-8): ETA + status pill
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().height(32.dp)
             ) {
                 Text(
                     text = etaText,
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp),
+                    fontWeight = FontWeight.ExtraBold,
                     color = if (expected == null && style.isDarkGlass) {
                         Color.White.copy(alpha = 0.5f)
                     } else {
@@ -558,25 +653,24 @@ private fun GradientParcelCard(
 
                 when {
                     hasFetchError -> {
-                        // Bright yellow tappable pill opening Fix tracking
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(AppPalette.WarningYellow)
                                 .clickable(onClick = onFixClick)
-                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Warning,
                                 contentDescription = null,
                                 tint = AppPalette.WarningText,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 text = "Couldn't auto-fetch",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = AppPalette.WarningText
                             )
@@ -584,7 +678,7 @@ private fun GradientParcelCard(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = AppPalette.WarningText,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }
@@ -594,11 +688,11 @@ private fun GradientParcelCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(Color.White)
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = badge,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = style.pillTextColor
                             )
@@ -609,11 +703,11 @@ private fun GradientParcelCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(Color.White)
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = "In ${parcel.currentLocation!!.label.substringBefore(',')}",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = style.pillTextColor,
                                 maxLines = 1
@@ -624,13 +718,13 @@ private fun GradientParcelCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = if (parcel.events.isEmpty()) "No data yet" else parcel.stage.displayLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                fontWeight = FontWeight.Bold,
                                 color = Color.White.copy(alpha = 0.85f)
                             )
                         }
@@ -638,61 +732,60 @@ private fun GradientParcelCard(
                 }
             }
 
-            // Bottom: horizontal dashed truck route flow bar
+            // Bottom flowing route track + oscillating truck
             CardTruckRouteBar(
                 route = parcel.eta.routeProgress,
                 stage = parcel.stage,
                 isDarkGlass = style.isDarkGlass,
-                truckTint = style.accent
+                truckTint = style.accent,
+                reduceMotion = reduceMotion
             )
         }
     }
 }
 
+/** Frosted glass empty state card matching `.card.glass` height (176.dp). */
 @Composable
-private fun EmptyStatePanel(section: ParcelSection, hasQuery: Boolean) {
+private fun EmptyStateGlassCard(section: ParcelSection, hasQuery: Boolean) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp)
+            .fillMaxWidth()
+            .height(176.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(24.dp))
+            .padding(20.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(84.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Inventory2,
-                contentDescription = null,
-                tint = AppPalette.BrandViolet,
-                modifier = Modifier.size(38.dp)
-            )
-        }
-        Spacer(Modifier.height(18.dp))
+        Icon(
+            imageVector = Icons.Rounded.Inventory2,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.4f),
+            modifier = Modifier.size(34.dp)
+        )
+        Spacer(Modifier.height(12.dp))
         Text(
             text = when {
                 hasQuery -> "No matching parcels"
-                section == ParcelSection.IN_TRANSIT -> "No active parcels"
+                section == ParcelSection.IN_TRANSIT -> "Nothing in transit"
                 section == ParcelSection.DELIVERED -> "Nothing delivered yet"
-                else -> "No cancelled orders"
+                else -> "Nothing cancelled"
             },
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(6.dp))
         Text(
-            text = if (section == ParcelSection.IN_TRANSIT && !hasQuery) {
-                "Tap + below to paste a tracking link or share one straight to TrackMyParcel."
-            } else {
-                "Parcels moved here stay saved on your device."
+            text = when {
+                hasQuery -> "Try a different keyword."
+                section == ParcelSection.IN_TRANSIT -> "Tap + to paste a tracking link."
+                section == ParcelSection.DELIVERED -> "Delivered parcels show up here."
+                else -> "Cancelled parcels show up here."
             },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            color = Color.White.copy(alpha = 0.5f),
             textAlign = TextAlign.Center
         )
     }

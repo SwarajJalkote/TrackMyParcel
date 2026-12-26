@@ -207,7 +207,7 @@ fun GradientPrimaryButton(
 }
 
 /**
- * Horizontal dashed truck progress bar matching the Home Parcel Card mockups.
+ * Horizontal flowing dashed track + gently oscillating live truck matching the Home HTML code.
  */
 @Composable
 fun CardTruckRouteBar(
@@ -215,87 +215,153 @@ fun CardTruckRouteBar(
     stage: ShipmentStage,
     isDarkGlass: Boolean,
     truckTint: Color,
+    reduceMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val originText = route.originLabel ?: "Source"
     val destText = route.destinationLabel ?: "Destination"
-    val targetFraction = route.fraction.coerceIn(0f, 1f)
-    val fraction by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = AppMotion.progressSpring(),
-        label = "card_truck_fraction"
-    )
     val isDelivered = stage == ShipmentStage.DELIVERED
+    val isCancelled = stage == ShipmentStage.CANCELLED || stage == ShipmentStage.RETURNED_TO_SENDER
     val isIdleSlate = isDarkGlass && stage == ShipmentStage.AWAITING_UPDATE
+
+    val baseFraction = route.fraction.coerceIn(0.08f, 0.90f)
+    val driveFrom = (baseFraction - 0.12f).coerceIn(0.10f, 0.78f)
+    val driveTo = (baseFraction + 0.14f).coerceIn(driveFrom + 0.08f, 0.88f)
+
+    val infinite = rememberInfiniteTransition(label = "card_route_motion")
+    val flowPhase by if (!reduceMotion && !isDelivered && !isCancelled) {
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = -20f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = androidx.compose.animation.core.LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "dash_flow_phase"
+        )
+    } else {
+        remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    }
+
+    val drivenFraction by if (!reduceMotion && !isDelivered && !isCancelled && !isIdleSlate) {
+        infinite.animateFloat(
+            initialValue = driveFrom,
+            targetValue = driveTo,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "truck_drive"
+        )
+    } else {
+        animateFloatAsState(
+            targetValue = if (isDelivered) 1f else baseFraction,
+            animationSpec = AppMotion.progressSpring(),
+            label = "truck_static"
+        )
+    }
+
+    val idlePulse by if (!reduceMotion && isIdleSlate) {
+        infinite.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "idle_dot_pulse"
+        )
+    } else {
+        remember { androidx.compose.runtime.mutableFloatStateOf(0.6f) }
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .semantics {
-                contentDescription = "Route from $originText to $destText, ${(targetFraction * 100).toInt()} percent complete"
+                contentDescription = "Route from $originText to $destText, ${(baseFraction * 100).toInt()} percent complete"
             }
     ) {
         Box(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .height(28.dp)
         ) {
-            Canvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(28.dp)) {
                 val y = size.height / 2f
-                val startX = 14.dp.toPx()
-                val endX = size.width - 10.dp.toPx()
-                val lineColor = Color.White.copy(alpha = if (isIdleSlate) 0.25f else 0.48f)
+                val startX = 6.dp.toPx()
+                val endX = size.width - 6.dp.toPx()
 
-                drawLine(
-                    color = lineColor,
-                    start = Offset(startX, y),
-                    end = Offset(endX, y),
-                    strokeWidth = 2.6.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(11f, 12f), 0f)
-                )
-
-                val markerX = startX + (endX - startX) * fraction
-                if (!isIdleSlate && fraction > 0.02f) {
+                if (isDelivered) {
                     drawLine(
-                        color = Color.White.copy(alpha = 0.9f),
-                        start = Offset(startX, y),
-                        end = Offset(markerX, y),
-                        strokeWidth = 2.8.dp.toPx(),
+                        color = Color.White,
+                        start = Offset(0f, y),
+                        end = Offset(endX, y),
+                        strokeWidth = 2.dp.toPx(),
                         cap = StrokeCap.Round
                     )
-                }
-
-                // Destination ring
-                drawCircle(
-                    color = if (isDelivered) Color.White else Color.White.copy(alpha = if (isIdleSlate) 0.35f else 0.92f),
-                    radius = 6.dp.toPx(),
-                    center = Offset(endX, y),
-                    style = Stroke(width = 2.6.dp.toPx())
-                )
-                if (isDelivered) {
-                    drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = Offset(endX, y))
-                }
-
-                if (isIdleSlate) {
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.55f),
-                        radius = 5.5.dp.toPx(),
-                        center = Offset(startX, y)
+                } else {
+                    // Flowing dashed track
+                    drawLine(
+                        color = Color.White.copy(alpha = if (isIdleSlate) 0.22f else 0.38f),
+                        start = Offset(0f, y),
+                        end = Offset(endX, y),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), flowPhase)
                     )
+                    if (!isIdleSlate && !isCancelled) {
+                        val markerX = startX + (endX - startX) * drivenFraction
+                        drawLine(
+                            color = Color.White,
+                            start = Offset(0f, y),
+                            end = Offset(markerX, y),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    // Destination ring
+                    drawCircle(
+                        color = Color.White.copy(alpha = if (isIdleSlate) 0.4f else 1f),
+                        radius = 5.5.dp.toPx(),
+                        center = Offset(endX, y),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                    if (isIdleSlate) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = idlePulse),
+                            radius = 5.5.dp.toPx(),
+                            center = Offset(startX, y)
+                        )
+                    }
                 }
             }
 
-            if (!isIdleSlate && !isDelivered) {
+            if (isDelivered) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(28.dp)
+                        .shadow(6.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = AppPalette.TealStart,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else if (!isIdleSlate && !isCancelled) {
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    if (fraction > 0.03f) {
-                        Spacer(modifier = Modifier.weight(fraction.coerceAtLeast(0.001f)))
-                    }
+                    Spacer(modifier = Modifier.weight(drivenFraction.coerceAtLeast(0.001f)))
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(28.dp)
                             .shadow(6.dp, CircleShape)
                             .clip(CircleShape)
                             .background(Color.White)
@@ -304,10 +370,10 @@ fun CardTruckRouteBar(
                             imageVector = Icons.Rounded.LocalShipping,
                             contentDescription = null,
                             tint = truckTint,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.weight((1f - fraction).coerceAtLeast(0.001f)))
+                    Spacer(modifier = Modifier.weight((1f - drivenFraction).coerceAtLeast(0.001f)))
                 }
             }
         }
@@ -318,12 +384,12 @@ fun CardTruckRouteBar(
             Text(
                 text = originText,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = if (isIdleSlate) 0.45f else 0.78f)
+                color = Color.White.copy(alpha = if (isIdleSlate) 0.55f else 0.72f)
             )
             Text(
                 text = destText,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = if (isIdleSlate) 0.45f else 0.85f),
+                color = Color.White.copy(alpha = if (isIdleSlate) 0.55f else 0.78f),
                 fontWeight = if (isDelivered) FontWeight.Bold else FontWeight.Medium
             )
         }
