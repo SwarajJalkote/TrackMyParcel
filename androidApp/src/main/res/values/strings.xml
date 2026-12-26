@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TrackMyParcel</string>
+    <string name="channel_today_name">Delivering Today</string>
+    <string name="channel_today_desc">Alerts when a parcel is expected to arrive today or is out for delivery.</string>
+    <string name="channel_updates_name">Delivery Updates</string>
+    <string name="channel_updates_desc">Optional alerts when a parcel changes status.</string>
+</resources>

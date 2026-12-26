@@ -1,0 +1,77 @@
+package dev.trackmyparcel.android.di
+
+import android.content.Context
+import androidx.sqlite.db.SupportSQLiteDatabase
+import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import dev.trackmyparcel.android.notification.AndroidDeliveryNotifier
+import dev.trackmyparcel.android.settings.SettingsStore
+import dev.trackmyparcel.core.data.ParcelRepository
+import dev.trackmyparcel.core.data.SqlDelightParcelRepository
+import dev.trackmyparcel.core.data.SyncEngine
+import dev.trackmyparcel.core.data.db.TrackMyParcelDb
+import dev.trackmyparcel.core.eta.EtaEstimator
+import dev.trackmyparcel.core.eta.GeoCatalog
+import dev.trackmyparcel.core.eta.OfflineGeoCatalog
+import dev.trackmyparcel.core.parser.DefaultTrackingLinkParser
+import dev.trackmyparcel.core.parser.TrackingLinkParser
+import dev.trackmyparcel.core.provider.ManualOnlyProvider
+import dev.trackmyparcel.core.provider.ProviderRegistry
+import dev.trackmyparcel.core.provider.ShiprocketProvider
+import dev.trackmyparcel.core.provider.StructuredPageProvider
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.HttpTimeout
+
+/**
+ * Lightweight manual dependency container (zero Hilt/kapt overhead; easy to mirror in KMP shells).
+ */
+class AppContainer(context: Context) {
+    val appContext: Context = context.applicationContext
+
+    val settingsStore: SettingsStore = SettingsStore(appContext)
+    val linkParser: TrackingLinkParser = DefaultTrackingLinkParser()
+    val geoCatalog: GeoCatalog = OfflineGeoCatalog()
+    val etaEstimator: EtaEstimator = EtaEstimator(geoCatalog)
+    val notifier: AndroidDeliveryNotifier = AndroidDeliveryNotifier(appContext)
+
+    private val httpClient: HttpClient = HttpClient(Android) {
+        install(HttpTimeout) {
+            requestTimeoutMillis = 15_000
+            connectTimeoutMillis = 10_000
+            socketTimeoutMillis = 15_000
+        }
+    }
+
+    val providerRegistry: ProviderRegistry = ProviderRegistry(
+        providers = listOf(
+            ShiprocketProvider(
+                httpClient = httpClient,
+                tokenProvider = { settingsStore.getApiKey(ShiprocketProvider.PROVIDER_ID) }
+            ),
+            StructuredPageProvider(httpClient),
+            ManualOnlyProvider()
+        )
+    )
+
+    private val driver = AndroidSqliteDriver(
+        schema = TrackMyParcelDb.Schema,
+        context = appContext,
+        name = "trackmyparcel.db",
+        callback = object : AndroidSqliteDriver.Callback(TrackMyParcelDb.Schema) {
+            override fun onConfigure(db: SupportSQLiteDatabase) {
+                super.onConfigure(db)
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+        }
+    )
+
+    val database: TrackMyParcelDb = TrackMyParcelDb(driver)
+    val repository: ParcelRepository = SqlDelightParcelRepository(
+        db = database,
+        etaEstimator = etaEstimator
+    )
+    val syncEngine: SyncEngine = SyncEngine(
+        repository = repository,
+        providerRegistry = providerRegistry
+    )
+}

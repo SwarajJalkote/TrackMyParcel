@@ -1,0 +1,222 @@
+package dev.trackmyparcel.android
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import dev.trackmyparcel.android.notification.NotificationChannels
+import dev.trackmyparcel.android.ui.MainViewModel
+import dev.trackmyparcel.android.ui.add.AddParcelSheet
+import dev.trackmyparcel.android.ui.detail.ParcelDetailScreen
+import dev.trackmyparcel.android.ui.home.HomeScreen
+import dev.trackmyparcel.android.ui.settings.SettingsScreen
+import dev.trackmyparcel.android.ui.theme.TrackMyParcelTheme
+import dev.trackmyparcel.core.model.ParcelId
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels {
+        MainViewModel.Factory((application as TrackMyParcelApp).container)
+    }
+
+    private var pendingSharedText by mutableStateOf<String?>(null)
+    private var pendingOpenParcelId by mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        handleIncomingIntent(intent)
+
+        setContent {
+            TrackMyParcelTheme {
+                val navController = rememberNavController()
+                val homeState by viewModel.homeState.collectAsStateWithLifecycle()
+                val settings by viewModel.settings.collectAsStateWithLifecycle()
+                val message by viewModel.message.collectAsStateWithLifecycle()
+                val snackbarHostState = remember { SnackbarHostState() }
+                var showAddSheet by remember { mutableStateOf(false) }
+                var addSheetPrefill by remember { mutableStateOf("") }
+                var pendingExportJson by remember { mutableStateOf<String?>(null) }
+
+                val appContainer = (application as TrackMyParcelApp).container
+                var hasNotifPerm by remember { mutableStateOf(appContainer.notifier.hasPermission()) }
+
+                val notifPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    hasNotifPerm = granted
+                }
+
+                val createBackupLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    val json = pendingExportJson ?: return@rememberLauncherForActivityResult
+                    if (uri != null) {
+                        runCatching {
+                            contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        }
+                    }
+                    pendingExportJson = null
+                }
+
+                val openBackupLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        val raw = runCatching {
+                            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        }.getOrNull()
+                        if (raw != null) viewModel.importBackup(raw)
+                    }
+                }
+
+                LaunchedEffect(message) {
+                    message?.let {
+                        snackbarHostState.showSnackbar(it)
+                        viewModel.consumeMessage()
+                    }
+                }
+
+                LaunchedEffect(pendingSharedText) {
+                    val shared = pendingSharedText ?: return@LaunchedEffect
+                    addSheetPrefill = shared
+                    showAddSheet = true
+                    pendingSharedText = null
+                }
+
+                LaunchedEffect(pendingOpenParcelId) {
+                    val id = pendingOpenParcelId ?: return@LaunchedEffect
+                    navController.navigate("detail/$id")
+                    pendingOpenParcelId = null
+                }
+
+                NavHost(navController = navController, startDestination = "home") {
+                    composable("home") {
+                        HomeScreen(
+                            state = homeState,
+                            snackbarHostState = snackbarHostState,
+                            courierName = viewModel::courierDisplayName,
+                            onSelectSection = viewModel::selectSection,
+                            onSearchChange = viewModel::setSearchQuery,
+                            onRefresh = viewModel::refreshAllManual,
+                            onAddClick = {
+                                addSheetPrefill = ""
+                                showAddSheet = true
+                            },
+                            onParcelClick = { id -> navController.navigate("detail/${id.value}") },
+                            onSettingsClick = { navController.navigate("settings") }
+                        )
+                    }
+                    composable("detail/{parcelId}") { entry ->
+                        val id = entry.arguments?.getString("parcelId") ?: return@composable
+                        val parcel = homeState.allParcels.firstOrNull { it.id == ParcelId(id) }
+                        if (parcel != null) {
+                            ParcelDetailScreen(
+                                parcel = parcel,
+                                courierLabel = viewModel.courierDisplayName(parcel.courierId),
+                                onBack = { navController.popBackStack() },
+                                onRefresh = { viewModel.refreshParcel(parcel.id) },
+                                onOpenUrl = { url -> openHttpsUrl(url) },
+                                onMarkStage = { stage -> viewModel.markStage(parcel.id, stage) },
+                                onUpdateUserFields = { title, dest, eta, notes ->
+                                    viewModel.updateParcel(parcel.id, title, dest, eta, notes)
+                                },
+                                onDelete = {
+                                    viewModel.deleteParcel(parcel.id)
+                                    navController.popBackStack()
+                                }
+                            )
+                        }
+                    }
+                    composable("settings") {
+                        SettingsScreen(
+                            settings = settings,
+                            hasNotificationPermission = hasNotifPerm,
+                            onRequestNotificationPermission = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            onUpdateSettings = viewModel::updateSettings,
+                            onSaveApiKey = viewModel::setApiKey,
+                            getApiKey = viewModel::getApiKey,
+                            onExportClick = {
+                                viewModel.exportBackup { json ->
+                                    pendingExportJson = json
+                                    createBackupLauncher.launch("trackmyparcel-backup.json")
+                                }
+                            },
+                            onImportClick = {
+                                openBackupLauncher.launch(arrayOf("application/json"))
+                            },
+                            onClearAll = viewModel::clearAllData,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+                }
+
+                if (showAddSheet) {
+                    AddParcelSheet(
+                        initialInput = addSheetPrefill,
+                        parseInput = viewModel::parseInput,
+                        searchCities = viewModel::searchCities,
+                        onDismiss = { showAddSheet = false },
+                        onSubmit = { raw, title, dest, eta, notes ->
+                            viewModel.addParcel(raw, title, dest, eta, notes) { parcelId, created ->
+                                showAddSheet = false
+                                if (created && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !hasNotifPerm && !settings.notificationPromptShown
+                                ) {
+                                    viewModel.updateSettings { it.copy(notificationPromptShown = true) }
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                navController.navigate("detail/${parcelId.value}")
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.take(4096)
+            if (!shared.isNullOrBlank()) {
+                pendingSharedText = shared
+            }
+        }
+        intent.getStringExtra(NotificationChannels.EXTRA_PARCEL_ID)?.let { parcelId ->
+            pendingOpenParcelId = parcelId
+        }
+    }
+
+    private fun openHttpsUrl(url: String) {
+        if (!url.startsWith("https://")) return
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+}

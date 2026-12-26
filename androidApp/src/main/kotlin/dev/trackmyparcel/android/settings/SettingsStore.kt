@@ -1,0 +1,116 @@
+package dev.trackmyparcel.android.settings
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class AppSettings(
+    val syncIntervalHours: Int = 12,        // 0 = Off, 6, 12, 24
+    val notifyDeliveringToday: Boolean = true,
+    val notifyStatusChanges: Boolean = false,
+    val morningAlertHour: Int = 8,
+    val morningAlertMinute: Int = 30,
+    val notificationPromptShown: Boolean = false
+)
+
+/**
+ * Stores non-sensitive user preferences and Keystore-encrypted optional BYOK API keys.
+ */
+class SettingsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("trackmyparcel_prefs", Context.MODE_PRIVATE)
+
+    private val _settings = MutableStateFlow(load())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private fun load(): AppSettings = AppSettings(
+        syncIntervalHours = prefs.getInt(KEY_SYNC_INTERVAL, 12),
+        notifyDeliveringToday = prefs.getBoolean(KEY_NOTIFY_TODAY, true),
+        notifyStatusChanges = prefs.getBoolean(KEY_NOTIFY_UPDATES, false),
+        morningAlertHour = prefs.getInt(KEY_ALERT_HOUR, 8),
+        morningAlertMinute = prefs.getInt(KEY_ALERT_MINUTE, 30),
+        notificationPromptShown = prefs.getBoolean(KEY_NOTIF_PROMPT_SHOWN, false)
+    )
+
+    fun update(transform: (AppSettings) -> AppSettings) {
+        val next = transform(_settings.value)
+        prefs.edit()
+            .putInt(KEY_SYNC_INTERVAL, next.syncIntervalHours)
+            .putBoolean(KEY_NOTIFY_TODAY, next.notifyDeliveringToday)
+            .putBoolean(KEY_NOTIFY_UPDATES, next.notifyStatusChanges)
+            .putInt(KEY_ALERT_HOUR, next.morningAlertHour)
+            .putInt(KEY_ALERT_MINUTE, next.morningAlertMinute)
+            .putBoolean(KEY_NOTIF_PROMPT_SHOWN, next.notificationPromptShown)
+            .apply()
+        _settings.value = next
+    }
+
+    fun getApiKey(providerId: String): String? {
+        val encoded = prefs.getString("$KEY_API_PREFIX$providerId", null) ?: return null
+        return runCatching { decrypt(encoded) }.getOrNull()
+    }
+
+    fun setApiKey(providerId: String, value: String) {
+        val editor = prefs.edit()
+        if (value.isBlank()) {
+            editor.remove("$KEY_API_PREFIX$providerId")
+        } else {
+            editor.putString("$KEY_API_PREFIX$providerId", encrypt(value.trim()))
+        }
+        editor.apply()
+    }
+
+    private fun secretKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        gen.init(
+            KeyGenParameterSpec.Builder(
+                KEYSTORE_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return gen.generateKey()
+    }
+
+    private fun encrypt(plain: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(iv + ciphertext, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(encoded: String): String {
+        val blob = Base64.decode(encoded, Base64.NO_WRAP)
+        val iv = blob.copyOfRange(0, 12)
+        val ciphertext = blob.copyOfRange(12, blob.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+    }
+
+    companion object {
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEYSTORE_ALIAS = "trackmyparcel_byok_key"
+        private const val KEY_SYNC_INTERVAL = "sync_interval_hours"
+        private const val KEY_NOTIFY_TODAY = "notify_delivering_today"
+        private const val KEY_NOTIFY_UPDATES = "notify_status_changes"
+        private const val KEY_ALERT_HOUR = "morning_alert_hour"
+        private const val KEY_ALERT_MINUTE = "morning_alert_minute"
+        private const val KEY_NOTIF_PROMPT_SHOWN = "notif_prompt_shown"
+        private const val KEY_API_PREFIX = "byok_"
+    }
+}

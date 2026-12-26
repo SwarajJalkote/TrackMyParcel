@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Enforce HTTPS globally for all tracking API/page fetches -->
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

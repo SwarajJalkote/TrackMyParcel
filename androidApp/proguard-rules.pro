@@ -1,0 +1,6 @@
+-keepattributes *Annotation*
+-dontwarn io.ktor.**
+-keepclassmembers class dev.trackmyparcel.core.model.** { *; }
+-keepclassmembers class dev.trackmyparcel.core.parser.** { *; }
+-keepclassmembers class dev.trackmyparcel.core.eta.** { *; }
+-keepclassmembers class dev.trackmyparcel.core.data.** { *; }
