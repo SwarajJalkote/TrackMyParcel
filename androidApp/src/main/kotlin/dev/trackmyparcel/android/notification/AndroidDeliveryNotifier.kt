@@ -63,7 +63,7 @@ class AndroidDeliveryNotifier(private val context: Context) {
         if (parcels.size == 1) {
             val parcel = parcels.first()
             val notification = NotificationCompat.Builder(context, NotificationChannels.DELIVERING_TODAY)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_parcel)
                 .setContentTitle("Delivering today: ${parcel.title}")
                 .setContentText(parcel.currentLocation?.label?.let { "Last seen at $it" } ?: parcel.stage.displayLabel)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -79,7 +79,7 @@ class AndroidDeliveryNotifier(private val context: Context) {
         parcels.take(5).forEach { inboxStyle.addLine(it.title) }
 
         val summary = NotificationCompat.Builder(context, NotificationChannels.DELIVERING_TODAY)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_parcel)
             .setContentTitle("${parcels.size} parcels arriving today")
             .setContentText(parcels.joinToString(", ") { it.title })
             .setStyle(inboxStyle)
