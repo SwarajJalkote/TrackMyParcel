@@ -75,6 +75,18 @@ object Formatters {
         is SyncError.Unknown -> error.message
     }
 
+    fun parcelHeadline(parcel: Parcel): String {
+        val title = parcel.title.trim()
+        val store = parcel.storeName?.trim()
+        return if (!store.isNullOrEmpty() && !store.equals(title, ignoreCase = true) &&
+            !title.contains(store, ignoreCase = true)
+        ) {
+            "$title - $store"
+        } else {
+            title
+        }
+    }
+
     fun deliveryDeltaBadge(parcel: Parcel): String? {
         val delta = parcel.eta.deltaDaysFromCarrier ?: return null
         val diff = delta.minDays

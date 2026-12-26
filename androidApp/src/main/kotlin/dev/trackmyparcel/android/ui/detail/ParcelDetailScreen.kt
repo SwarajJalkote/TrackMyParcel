@@ -263,18 +263,8 @@ fun ParcelDetailScreen(
                             color = Color.White
                         )
                         Spacer(Modifier.height(6.dp))
-                        val headlineLine = buildString {
-                            append(parcel.title)
-                            val store = parcel.storeName?.trim()
-                            if (!store.isNullOrEmpty() && !store.equals(parcel.title.trim(), ignoreCase = true) &&
-                                !parcel.title.contains(store, ignoreCase = true)
-                            ) {
-                                append(" - ")
-                                append(store)
-                            }
-                        }
                         Text(
-                            text = headlineLine,
+                            text = Formatters.parcelHeadline(parcel),
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,

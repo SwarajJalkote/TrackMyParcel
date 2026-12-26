@@ -611,7 +611,7 @@ private fun GradientParcelCard(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = parcel.title,
+                        text = Formatters.parcelHeadline(parcel),
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
