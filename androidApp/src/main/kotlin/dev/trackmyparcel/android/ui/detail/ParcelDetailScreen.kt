@@ -580,7 +580,14 @@ fun ParcelDetailScreen(
 private fun buildJourneySteps(parcel: Parcel, windowText: String?): List<JourneyStep> {
     val origin = parcel.eta.routeProgress.originLabel ?: "Source"
     val dest = parcel.eta.routeProgress.destinationLabel ?: "Destination"
-    val deliverySub = windowText?.let { "Expected $it" } ?: dest
+    val expected = parcel.effectiveExpectedDate
+    val deliverySub = when {
+        expected != null && windowText != null ->
+            "Expected ${Formatters.formatDate(expected)} ($windowText)"
+        expected != null -> "Expected ${Formatters.formatDate(expected)}"
+        windowText != null -> "Expected $windowText"
+        else -> dest
+    }
 
     if (parcel.stage == ShipmentStage.DELIVERED) {
         val realEvents = parcel.events.take(4).reversed().mapIndexed { idx, ev ->

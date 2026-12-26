@@ -26,10 +26,13 @@ object Formatters {
         }
     }
 
+    fun formatDateAbsolute(date: LocalDate): String =
+        "${date.dayOfMonth} ${monthNames[date.monthNumber - 1]}"
+
     fun formatWindow(earliest: LocalDate?, latest: LocalDate?): String? {
         if (earliest == null || latest == null) return null
         if (earliest == latest) return null
-        return "${formatDate(earliest)} – ${formatDate(latest)}"
+        return "${formatDateAbsolute(earliest)} – ${formatDateAbsolute(latest)}"
     }
 
     fun formatRelativeTime(instant: Instant, now: Instant = Clock.System.now()): String {
