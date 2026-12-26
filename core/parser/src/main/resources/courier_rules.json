@@ -1,0 +1,106 @@
+[
+  {
+    "id": "delhivery",
+    "displayName": "Delhivery",
+    "hosts": ["delhivery.com", "track.delhivery.com", "www.delhivery.com"],
+    "urlPathRegex": "/track(?:-v2)?/package/([A-Za-z0-9]{10,20})",
+    "queryKeys": ["waybill", "awb", "trackingNumber"],
+    "trackingIdRegex": "^\\d{12,15}$"
+  },
+  {
+    "id": "shiprocket",
+    "displayName": "Shiprocket",
+    "hosts": ["shiprocket.co", "www.shiprocket.co", "shiprocket.in", "track.shiprocket.in"],
+    "urlPathRegex": "/tracking/(?:order/)?([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["awb", "order_id", "tracking"],
+    "trackingIdRegex": null
+  },
+  {
+    "id": "indiapost",
+    "displayName": "India Post",
+    "hosts": ["indiapost.gov.in", "www.indiapost.gov.in"],
+    "urlPathRegex": null,
+    "queryKeys": ["consignmentNumber", "trackId", "id"],
+    "trackingIdRegex": "^[A-Z]{2}\\d{9}IN$"
+  },
+  {
+    "id": "bluedart",
+    "displayName": "Blue Dart",
+    "hosts": ["bluedart.com", "www.bluedart.com"],
+    "urlPathRegex": null,
+    "queryKeys": ["numbers", "awb", "tracking"],
+    "trackingIdRegex": "^\\d{11}$"
+  },
+  {
+    "id": "ekart",
+    "displayName": "Ekart",
+    "hosts": ["ekartlogistics.com", "www.ekartlogistics.com"],
+    "urlPathRegex": "/shipmenttrack/([A-Za-z0-9]{8,20})",
+    "queryKeys": ["trackingId", "id"],
+    "trackingIdRegex": "^FMPC\\d{8,14}$"
+  },
+  {
+    "id": "dtdc",
+    "displayName": "DTDC",
+    "hosts": ["dtdc.in", "www.dtdc.in", "dtdc.com", "tracking.dtdc.com"],
+    "urlPathRegex": "/tracking/([A-Za-z0-9]{7,18})",
+    "queryKeys": ["strCnno", "cnno", "tracking"],
+    "trackingIdRegex": "^[A-Z]\\d{8}$"
+  },
+  {
+    "id": "usps",
+    "displayName": "USPS",
+    "hosts": ["tools.usps.com", "usps.com", "www.usps.com"],
+    "urlPathRegex": null,
+    "queryKeys": ["tLabels", "qtc_tLabels1", "trackNums"],
+    "trackingIdRegex": "^(?:9[2345]\\d{20}|[A-Z]{2}\\d{9}US)$"
+  },
+  {
+    "id": "ups",
+    "displayName": "UPS",
+    "hosts": ["ups.com", "www.ups.com"],
+    "urlPathRegex": null,
+    "queryKeys": ["tracknum", "trackNums", "loc"],
+    "trackingIdRegex": "^1Z[A-Z0-9]{16}$"
+  },
+  {
+    "id": "fedex",
+    "displayName": "FedEx",
+    "hosts": ["fedex.com", "www.fedex.com"],
+    "urlPathRegex": null,
+    "queryKeys": ["trknbr", "tracknumbers", "trackingnumber"],
+    "trackingIdRegex": "^(?:\\d{12}|\\d{15}|\\d{20})$"
+  },
+  {
+    "id": "dhl",
+    "displayName": "DHL",
+    "hosts": ["dhl.com", "www.dhl.com", "dhl.de", "nolp.dhl.de"],
+    "urlPathRegex": "/track/([A-Za-z0-9]{8,24})",
+    "queryKeys": ["tracking-id", "AWB", "piececode", "tracking"],
+    "trackingIdRegex": "^JD\\d{18}$"
+  },
+  {
+    "id": "amazon",
+    "displayName": "Amazon",
+    "hosts": ["amazon.com", "www.amazon.com", "amazon.in", "www.amazon.in", "amzn.in", "amzn.to", "a.co"],
+    "urlPathRegex": "/progress-tracker/package/(?:ref=[^/]+)?",
+    "queryKeys": ["orderId", "shipmentId", "packageIndex"],
+    "trackingIdRegex": "^TBA\\d{12}$"
+  },
+  {
+    "id": "flipkart",
+    "displayName": "Flipkart",
+    "hosts": ["flipkart.com", "www.flipkart.com", "dl.flipkart.com"],
+    "urlPathRegex": "/order_details",
+    "queryKeys": ["order_id", "item_id"],
+    "trackingIdRegex": "^OD\\d{15,20}$"
+  },
+  {
+    "id": "shopify",
+    "displayName": "Shopify Shop",
+    "hosts": ["shop.app", "www.shop.app"],
+    "urlPathRegex": "/track/([A-Za-z0-9\\-_]{6,40})",
+    "queryKeys": ["order", "tracking"],
+    "trackingIdRegex": null
+  }
+]

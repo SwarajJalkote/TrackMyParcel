@@ -1,0 +1,157 @@
+CREATE TABLE parcels (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    tracking_url TEXT NOT NULL,
+    canonical_url TEXT,
+    courier_id TEXT NOT NULL,
+    tracking_number TEXT,
+    capability TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    origin_json TEXT,
+    current_location_json TEXT,
+    destination_json TEXT,
+    carrier_expected_date TEXT,
+    user_expected_date_override TEXT,
+    actual_delivered_date TEXT,
+    notes TEXT,
+    etag TEXT,
+    last_attempt_at INTEGER,
+    last_success_at INTEGER,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    next_eligible_at INTEGER,
+    last_error_json TEXT,
+    last_notified_today_date TEXT,
+    last_notified_stage TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_parcels_canonical_url
+    ON parcels(canonical_url) WHERE canonical_url IS NOT NULL;
+CREATE UNIQUE INDEX idx_parcels_courier_tracking
+    ON parcels(courier_id, tracking_number) WHERE tracking_number IS NOT NULL;
+CREATE INDEX idx_parcels_stage ON parcels(stage);
+
+CREATE TABLE tracking_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    parcel_id TEXT NOT NULL REFERENCES parcels(id) ON DELETE CASCADE,
+    occurred_at INTEGER NOT NULL,
+    description TEXT NOT NULL,
+    location_json TEXT,
+    inferred_stage TEXT
+);
+
+CREATE INDEX idx_events_parcel_time ON tracking_events(parcel_id, occurred_at DESC);
+
+CREATE TABLE host_rate_limits (
+    host TEXT PRIMARY KEY NOT NULL,
+    next_allowed_at INTEGER NOT NULL,
+    consecutive_429 INTEGER NOT NULL DEFAULT 0
+);
+
+selectAllParcels:
+SELECT * FROM parcels ORDER BY updated_at DESC;
+
+selectParcelById:
+SELECT * FROM parcels WHERE id = ?;
+
+selectParcelByCanonicalUrl:
+SELECT * FROM parcels WHERE canonical_url = ? LIMIT 1;
+
+selectParcelByCourierAndTracking:
+SELECT * FROM parcels WHERE courier_id = ? AND tracking_number = ? LIMIT 1;
+
+selectEventsByParcelId:
+SELECT * FROM tracking_events WHERE parcel_id = ? ORDER BY occurred_at DESC;
+
+selectAllEvents:
+SELECT * FROM tracking_events ORDER BY occurred_at DESC;
+
+insertParcel:
+INSERT INTO parcels(
+    id, title, tracking_url, canonical_url, courier_id, tracking_number,
+    capability, stage, origin_json, current_location_json, destination_json,
+    carrier_expected_date, user_expected_date_override, actual_delivered_date,
+    notes, etag, last_attempt_at, last_success_at, consecutive_failures,
+    next_eligible_at, last_error_json, last_notified_today_date,
+    last_notified_stage, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateUserFields:
+UPDATE parcels
+SET title = ?,
+    destination_json = ?,
+    user_expected_date_override = ?,
+    notes = ?,
+    updated_at = ?
+WHERE id = ?;
+
+updateStageManually:
+UPDATE parcels
+SET stage = ?,
+    actual_delivered_date = ?,
+    updated_at = ?
+WHERE id = ?;
+
+updateAfterSyncSuccess:
+UPDATE parcels
+SET stage = :stage,
+    capability = :capability,
+    origin_json = COALESCE(:originJson, origin_json),
+    current_location_json = COALESCE(:currentLocationJson, current_location_json),
+    destination_json = COALESCE(:destinationJson, destination_json),
+    carrier_expected_date = COALESCE(:carrierExpectedDate, carrier_expected_date),
+    actual_delivered_date = COALESCE(:actualDeliveredDate, actual_delivered_date),
+    etag = COALESCE(:etag, etag),
+    last_attempt_at = :lastAttemptAt,
+    last_success_at = :lastSuccessAt,
+    consecutive_failures = 0,
+    next_eligible_at = NULL,
+    last_error_json = NULL,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+updateAfterSyncNotModified:
+UPDATE parcels
+SET last_attempt_at = ?,
+    last_success_at = ?,
+    consecutive_failures = 0,
+    next_eligible_at = NULL,
+    last_error_json = NULL
+WHERE id = ?;
+
+updateAfterSyncFailure:
+UPDATE parcels
+SET last_attempt_at = ?,
+    consecutive_failures = ?,
+    next_eligible_at = ?,
+    last_error_json = ?
+WHERE id = ?;
+
+markTodayNotified:
+UPDATE parcels
+SET last_notified_today_date = ?
+WHERE id = ?;
+
+markStageNotified:
+UPDATE parcels
+SET last_notified_stage = ?
+WHERE id = ?;
+
+upsertEvent:
+INSERT OR IGNORE INTO tracking_events(
+    id, parcel_id, occurred_at, description, location_json, inferred_stage
+) VALUES (?, ?, ?, ?, ?, ?);
+
+deleteParcel:
+DELETE FROM parcels WHERE id = ?;
+
+deleteAllParcels:
+DELETE FROM parcels;
+
+selectHostRateLimit:
+SELECT * FROM host_rate_limits WHERE host = ?;
+
+upsertHostRateLimit:
+INSERT OR REPLACE INTO host_rate_limits(host, next_allowed_at, consecutive_429)
+VALUES (?, ?, ?);
