@@ -44,16 +44,11 @@ object NotificationChannels {
 
 class AndroidDeliveryNotifier(private val context: Context) {
 
-    fun hasPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
-        }
-    }
+    fun hasPermission(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
 
     fun notifyDeliveringToday(parcels: List<Parcel>): Boolean {
         if (parcels.isEmpty() || !hasPermission()) return false

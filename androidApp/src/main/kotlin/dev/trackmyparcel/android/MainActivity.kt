@@ -3,7 +3,6 @@ package dev.trackmyparcel.android
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -194,9 +193,7 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             hasNotificationPermission = hasNotifPerm,
                             onRequestNotificationPermission = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             },
                             onUpdateSettings = viewModel::updateSettings,
                             onSaveApiKey = viewModel::setApiKey,
@@ -225,9 +222,7 @@ class MainActivity : ComponentActivity() {
                         onSubmit = { raw, title, dest, eta, notes ->
                             viewModel.addParcel(raw, title, dest, eta, notes) { parcelId, created ->
                                 showAddSheet = false
-                                if (created && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    !hasNotifPerm && !settings.notificationPromptShown
-                                ) {
+                                if (created && !hasNotifPerm && !settings.notificationPromptShown) {
                                     viewModel.updateSettings { it.copy(notificationPromptShown = true) }
                                     notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }

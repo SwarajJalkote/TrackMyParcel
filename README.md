@@ -1,6 +1,6 @@
 # TrackMyParcel
 
-Open-source, local-first parcel tracking app for Android 10+ (`minSdk = 29`). No account, no tracking telemetry, no backend server required.
+Open-source, local-first parcel tracking app for Android 14+ (`minSdk = 34`) with Material You dynamic color, dark mode, and expressive motion. No account, no tracking telemetry, no backend server required.
 
 ## Features (V1.0)
 - **Paste or share** tracking links directly via the Android Share Sheet (`ACTION_SEND`).

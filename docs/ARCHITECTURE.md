@@ -2,7 +2,7 @@
 
 > **Status:** Approved & In Implementation  
 > **License:** MIT (`LICENSE` already present — Copyright 2026 Swaraj Jalkote)  
-> **Target (V1.0):** Android 10+ (`minSdk = 29`, `targetSdk = 35`) phone app (open-source, local-first, zero backend required)  
+> **Target (V1.0):** Android 14+ (`minSdk = 34`, `targetSdk = 35`) phone app (open-source, local-first, zero backend required)  
 > **Guiding Principle:** Every piece of state has **one owner**, every task has **one way to do it**, and callers know **as little as possible**.
 
 ---
@@ -714,12 +714,13 @@ flowchart LR
    - About: MIT license, version, GitHub repo link, "No telemetry / local-only" statement.
 
 ### Design Token, Dark Mode, Version Adaptation & Motion Direction
-- **Material 3 across all supported Android versions (10–16+):** same M3 components, typography, shapes, edge-to-edge, and night splash theme (`res/values-night/themes.xml`) everywhere.
-- **Dynamic Color (Material You):** enabled by default on **Android 12+ (API 31+)** with a toggle in Settings (`useDynamicColor`); Android 10–11 cleanly falls back to the curated TrackMyParcel M3 Light/Dark palette.
-- **Explicit Theme Mode:** `System` / `Light` / `Dark` selector in Settings (`ThemeMode`), updating `enableEdgeToEdge` status/navigation bar icon contrast dynamically.
-- **Semantic Status Hues:** emerald = *Delivered / Early*, amber = *Likely Late*, rose = *Delayed / Cancelled*, blue = *Arriving Today*.
-- **Smooth Motion (`AppMotion` single owner):** horizontal slide+fade `NavHost` transitions, swipeable `HorizontalPager` synced with the 3-tab `TabRow`, `Modifier.animateItem()` on parcel lists, `animateFloatAsState` spring glide + `animateColorAsState` on `ParcelRouteFlowBar`, `AnimatedVisibility` on search/forms/progress bars, `animateContentSize()` on ETA summary card, and `android:enableOnBackInvokedCallback="true"` for Android 13+/14+ predictive back gestures.
-- Respect font scaling (`sp` everywhere, contrast ratios ≥ 4.5:1, TalkBack content descriptions on icon buttons & route flow bars).
+- **Android 14+ (`minSdk = 34`) Material 3 Expressive-inspired UI:** native Material You dynamic color (default ON, toggleable in Settings), curated bold fallback Light/Dark palettes (`Theme.kt`), `ExpressiveShapes` (12–28dp rounded tokens), `ExpressiveTypography`, night splash theme (`res/values-night/themes.xml`), and `ThemeMode` (`System` / `Light` / `Dark`) dynamically updating `enableEdgeToEdge` bar contrast.
+- **Lively Shared Components (`CourierBadge.kt`, `ParcelRouteFlowBar.kt`):**
+  - `CourierAvatar` (per-courier vibrant gradient monogram squircles), `ExpressiveStatusPill` (leading semantic icon + tinted pill).
+  - `PillSegmentedTabs` (sliding elevated pill indicator with count badges synced with swipeable `HorizontalPager`), `SummaryPulsePill` live strip (`today`, `active`, `delayed/done`).
+  - `ParcelRouteFlowBar` (thicker gradient track, **infinite pulsing radar halo** around live position marker, pill-badged checkpoint, TalkBack semantics).
+  - Floating icon blob empty state with inline CTA, gradient hero status card on `ParcelDetailScreen`, grouped tonal `SettingsCard` sections with tinted circular icons and BYOK status dots.
+- **Expressive Motion (`AppMotion` single owner):** spring press-bounce on cards (`DampingRatioMediumBouncy`), slide+fade+scale `NavHost` transitions, `animateItem()` list gliding, spring-animated route marker glide, `AnimatedVisibility` on search/forms/API tokens, `animateContentSize()`, and native Android 14+ predictive back (`android:enableOnBackInvokedCallback="true"`).
 
 #### Material UI Capabilities Across Android Versions (Complexity Reference)
 
@@ -798,7 +799,7 @@ flowchart LR
 
 ## 13. Approved Decisions (Locked)
 
-1. **`minSdk`:** `29` (Android 10+, strictly above 9).
+1. **`minSdk`:** `34` (Android 14+ — guarantees native Material You Dynamic Color, Predictive Back, modern edge-to-edge, and runtime notification permissions on every device).
 2. **Renamed "being delivered" tab:** **In Transit**.
 3. **Courier adapters for V1.0:**
    - **Shiprocket** (`ShiprocketProvider`, BYOK Bearer token via `GET https://apiv2.shiprocket.in/v1/external/courier/track/awb/{awb}`)

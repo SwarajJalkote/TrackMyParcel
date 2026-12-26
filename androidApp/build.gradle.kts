@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.trackmyparcel.android"
-        minSdk = 29
+        minSdk = 34
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"

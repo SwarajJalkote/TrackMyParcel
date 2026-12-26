@@ -1,15 +1,24 @@
 package dev.trackmyparcel.android.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,8 +42,8 @@ import dev.trackmyparcel.core.model.RouteProgress
 import dev.trackmyparcel.core.model.ShipmentStage
 
 /**
- * Reusable horizontal source -> current location -> destination flow bar.
- * Reads precomputed [RouteProgress] owned by EtaEstimator (no duplicate math in UI).
+ * Lively horizontal source -> current location -> destination flow bar
+ * with spring-animated progress, gradient track, and subtle radar pulse while active.
  */
 @Composable
 fun ParcelRouteFlowBar(
@@ -51,7 +61,7 @@ fun ParcelRouteFlowBar(
         else -> buildString {
             append(route.currentLabel ?: stage.displayLabel)
             route.distanceRemainingKm?.takeIf { it > 0 }?.let { km ->
-                append(" · ~$km km left")
+                append(" · ~$km km")
             }
         }
     }
@@ -64,13 +74,28 @@ fun ParcelRouteFlowBar(
         animationSpec = AppMotion.progressSpring(),
         label = "route_progress_fraction"
     )
-    val trackBg = MaterialTheme.colorScheme.outlineVariant
+    val trackBg = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
     val surfaceColor = MaterialTheme.colorScheme.surface
-    val targetActiveColor = if (isCancelled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f) else accentColor
+    val targetActiveColor = if (isCancelled) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    } else {
+        accentColor
+    }
     val activeColor by animateColorAsState(
         targetValue = targetActiveColor,
-        animationSpec = AppMotion.colorSpring(),
+        animationSpec = AppMotion.colorSpec(),
         label = "route_progress_color"
+    )
+
+    val pulseTransition = rememberInfiniteTransition(label = "route_pulse")
+    val pulseProgress by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulse_radius"
     )
 
     val accessibilityLabel = when {
@@ -87,34 +112,36 @@ fun ParcelRouteFlowBar(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(22.dp)
+                .height(28.dp)
                 .padding(horizontal = 4.dp)
         ) {
             val y = size.height / 2f
-            val endX = size.width
-            val dotRadius = 4.dp.toPx()
-            val markerRadius = 6.dp.toPx()
-            val haloRadius = 10.dp.toPx()
-            val strokeWidth = 3.dp.toPx()
-
-            val startX = dotRadius
-            val usableEndX = (endX - dotRadius).coerceAtLeast(startX + 1f)
+            val dotRadius = 4.5.dp.toPx()
+            val markerRadius = 6.5.dp.toPx()
+            val strokeWidth = 4.5.dp.toPx()
+            val startX = dotRadius + 2.dp.toPx()
+            val usableEndX = (size.width - dotRadius - 2.dp.toPx()).coerceAtLeast(startX + 1f)
             val markerX = startX + (usableEndX - startX) * clampedFraction
 
-            // Remaining track (subtle dashed line)
+            // Remaining track (rounded dashed line)
             drawLine(
                 color = trackBg,
                 start = Offset(startX, y),
                 end = Offset(usableEndX, y),
                 strokeWidth = strokeWidth,
                 cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), 0f)
             )
 
-            // Completed track (solid accent line)
+            // Active gradient track
             if (clampedFraction > 0f && !isCancelled) {
+                val startGlow = activeColor.copy(alpha = 0.55f)
                 drawLine(
-                    color = activeColor,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(startGlow, activeColor),
+                        startX = startX,
+                        endX = markerX.coerceAtLeast(startX + 1f)
+                    ),
                     start = Offset(startX, y),
                     end = Offset(markerX, y),
                     strokeWidth = strokeWidth,
@@ -124,13 +151,18 @@ fun ParcelRouteFlowBar(
 
             // Origin dot
             drawCircle(
-                color = if (isCancelled) activeColor else activeColor,
+                color = activeColor,
                 radius = dotRadius,
                 center = Offset(startX, y)
             )
 
-            // Destination dot (filled if delivered, ring otherwise)
+            // Destination endpoint
             if (isDelivered) {
+                drawCircle(
+                    color = activeColor.copy(alpha = 0.22f),
+                    radius = 11.dp.toPx(),
+                    center = Offset(usableEndX, y)
+                )
                 drawCircle(
                     color = activeColor,
                     radius = markerRadius,
@@ -146,14 +178,16 @@ fun ParcelRouteFlowBar(
                     color = trackBg,
                     radius = dotRadius,
                     center = Offset(usableEndX, y),
-                    style = Stroke(width = 2.dp.toPx())
+                    style = Stroke(width = 2.4.dp.toPx())
                 )
             }
 
-            // Current parcel position marker (only while active / in transit)
+            // Live pulsing parcel marker while in transit
             if (!isDelivered && !isCancelled) {
+                val haloRadius = markerRadius + (9.dp.toPx() * pulseProgress)
+                val haloAlpha = (1f - pulseProgress) * 0.35f
                 drawCircle(
-                    color = activeColor.copy(alpha = 0.2f),
+                    color = activeColor.copy(alpha = haloAlpha),
                     radius = haloRadius,
                     center = Offset(markerX, y)
                 )
@@ -163,8 +197,8 @@ fun ParcelRouteFlowBar(
                     center = Offset(markerX, y)
                 )
                 drawCircle(
-                    color = surfaceColor,
-                    radius = 2.4.dp.toPx(),
+                    color = Color.White,
+                    radius = 2.6.dp.toPx(),
                     center = Offset(markerX, y)
                 )
             }
@@ -186,24 +220,41 @@ fun ParcelRouteFlowBar(
                 modifier = Modifier.weight(1f)
             )
             if (currentText != null) {
-                Text(
-                    text = currentText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isCancelled) MaterialTheme.colorScheme.onSurfaceVariant else activeColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1.4f)
+                        .weight(1.6f)
                         .padding(horizontal = 4.dp)
-                )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (isCancelled) {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                } else {
+                                    activeColor.copy(alpha = 0.12f)
+                                },
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = currentText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCancelled) MaterialTheme.colorScheme.onSurfaceVariant else activeColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
             Text(
                 text = destText,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isDelivered) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (isDelivered) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (isDelivered) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End,

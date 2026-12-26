@@ -5,32 +5,47 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +53,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.trackmyparcel.android.settings.AppSettings
 import dev.trackmyparcel.android.settings.ThemeMode
-import dev.trackmyparcel.android.ui.theme.supportsDynamicColor
+import dev.trackmyparcel.android.ui.theme.StatusColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,12 +85,23 @@ fun SettingsScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
+                title = { Text("Settings", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    FilledTonalIconButton(
+                        onClick = onBack,
+                        modifier = Modifier.padding(start = 8.dp).size(38.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
                 }
             )
@@ -84,19 +113,23 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = settings.themeMode == mode,
-                        onClick = { onUpdateSettings { it.copy(themeMode = mode) } },
-                        label = { Text(mode.label) }
-                    )
+            SettingsCard(
+                title = "Appearance",
+                icon = Icons.Rounded.Palette,
+                accent = MaterialTheme.colorScheme.primary
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = settings.themeMode == mode,
+                            onClick = { onUpdateSettings { it.copy(themeMode = mode) } },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(mode.label) }
+                        )
+                    }
                 }
-            }
-            if (supportsDynamicColor()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -105,7 +138,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Material You dynamic color", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "Match colors from your wallpaper (Android 12+)",
+                            "Match colors from your wallpaper",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -115,123 +148,194 @@ fun SettingsScreen(
                         onCheckedChange = { checked -> onUpdateSettings { it.copy(useDynamicColor = checked) } }
                     )
                 }
-            } else {
+            }
+
+            SettingsCard(
+                title = "Background sync",
+                icon = Icons.Rounded.Sync,
+                accent = StatusColors.OnTrack
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Off", 6 to "6h", 12 to "12h", 24 to "24h").forEach { (hours, label) ->
+                        FilterChip(
+                            selected = settings.syncIntervalHours == hours,
+                            onClick = { onUpdateSettings { it.copy(syncIntervalHours = hours) } },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+
+            SettingsCard(
+                title = "Notifications",
+                icon = Icons.Rounded.Notifications,
+                accent = StatusColors.ArrivingToday
+            ) {
+                if (!hasNotificationPermission) {
+                    FilledTonalButton(
+                        onClick = onRequestNotificationPermission,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Allow notifications") }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Delivering today alerts", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Daily morning check (works offline)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.notifyDeliveringToday,
+                        onCheckedChange = { checked -> onUpdateSettings { it.copy(notifyDeliveringToday = checked) } }
+                    )
+                }
+            }
+
+            SettingsCard(
+                title = "Courier API tokens (BYOK)",
+                icon = Icons.Rounded.Key,
+                accent = StatusColors.LikelyLate
+            ) {
                 Text(
-                    "Using TrackMyParcel Material 3 palette (dynamic wallpaper colors require Android 12+).",
+                    "Encrypted on-device with Android Keystore. India Post has no public self-service API.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-
-            HorizontalDivider()
-            Text("Background sync interval", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0 to "Off", 6 to "6h", 12 to "12h", 24 to "24h").forEach { (hours, label) ->
-                    FilterChip(
-                        selected = settings.syncIntervalHours == hours,
-                        onClick = { onUpdateSettings { it.copy(syncIntervalHours = hours) } },
-                        label = { Text(label) }
-                    )
+                FilledTonalButton(
+                    onClick = { showApiKeys = !showApiKeys },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(if (showApiKeys) "Hide tokens" else "Configure courier tokens (5)")
+                }
+                AnimatedVisibility(
+                    visible = showApiKeys,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CourierKeyField("Shiprocket Bearer token", shiprocketToken, { shiprocketToken = it }) {
+                            onSaveApiKey("shiprocket", shiprocketToken)
+                        }
+                        CourierKeyField("Delhivery API Token", delhiveryToken, { delhiveryToken = it }) {
+                            onSaveApiKey("delhivery", delhiveryToken)
+                        }
+                        CourierKeyField("UPS OAuth Bearer token", upsToken, { upsToken = it }) {
+                            onSaveApiKey("ups", upsToken)
+                        }
+                        CourierKeyField("USPS v3 OAuth Bearer token", uspsToken, { uspsToken = it }) {
+                            onSaveApiKey("usps", uspsToken)
+                        }
+                        CourierKeyField("Blue Dart (jwt|loginId|licenceKey)", blueDartCreds, { blueDartCreds = it }) {
+                            onSaveApiKey("bluedart", blueDartCreds)
+                        }
+                    }
                 }
             }
 
-            HorizontalDivider()
-            Text("Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-
-            if (!hasNotificationPermission) {
-                OutlinedButton(onClick = onRequestNotificationPermission, modifier = Modifier.fillMaxWidth()) {
-                    Text("Allow notifications for today's deliveries")
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+            SettingsCard(
+                title = "Data & privacy",
+                icon = Icons.Rounded.Backup,
+                accent = StatusColors.Delivered
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Delivering today alerts", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Daily morning check (works offline)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(
+                        onClick = onExportClick,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Export JSON") }
+                    FilledTonalButton(
+                        onClick = onImportClick,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Import JSON") }
                 }
-                Switch(
-                    checked = settings.notifyDeliveringToday,
-                    onCheckedChange = { checked -> onUpdateSettings { it.copy(notifyDeliveringToday = checked) } }
-                )
-            }
-
-            HorizontalDivider()
-            Text("Optional courier API keys (BYOK)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Stored encrypted on-device with Android Keystore. Leave empty to use public structured pages or manual tracking. India Post does not provide a public self-service API.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            TextButton(onClick = { showApiKeys = !showApiKeys }) {
-                Text(if (showApiKeys) "Hide API key fields" else "Configure courier API tokens (5)")
-            }
-            AnimatedVisibility(
-                visible = showApiKeys,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CourierKeyField("Shiprocket Bearer token", shiprocketToken, { shiprocketToken = it }) {
-                        onSaveApiKey("shiprocket", shiprocketToken)
-                    }
-                    CourierKeyField("Delhivery API Token", delhiveryToken, { delhiveryToken = it }) {
-                        onSaveApiKey("delhivery", delhiveryToken)
-                    }
-                    CourierKeyField("UPS OAuth Bearer token", upsToken, { upsToken = it }) {
-                        onSaveApiKey("ups", upsToken)
-                    }
-                    CourierKeyField("USPS v3 OAuth Bearer token", uspsToken, { uspsToken = it }) {
-                        onSaveApiKey("usps", uspsToken)
-                    }
-                    CourierKeyField("Blue Dart (jwt|loginId|licenceKey)", blueDartCreds, { blueDartCreds = it }) {
-                        onSaveApiKey("bluedart", blueDartCreds)
-                    }
+                TextButton(onClick = { showClearConfirm = true }) {
+                    Text("Clear all local parcels", color = MaterialTheme.colorScheme.error)
                 }
             }
 
-            HorizontalDivider()
-            Text("Data & backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onExportClick, modifier = Modifier.weight(1f)) { Text("Export JSON") }
-                OutlinedButton(onClick = onImportClick, modifier = Modifier.weight(1f)) { Text("Import JSON") }
-            }
-            TextButton(onClick = { showClearConfirm = true }) {
-                Text("Clear all local parcels", color = MaterialTheme.colorScheme.error)
-            }
-
-            HorizontalDivider()
             Text(
-                text = "TrackMyParcel v1.0.0 • MIT License\nLocal-first, no telemetry, no SMS or location permissions.",
+                text = "TrackMyParcel v1.0.0  •  Android 14+  •  MIT License\nLocal-first • Zero telemetry • Zero sensitive permissions",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear all data?") },
+            shape = RoundedCornerShape(26.dp),
+            title = { Text("Clear all data?", fontWeight = FontWeight.Bold) },
             text = { Text("This deletes every parcel and event stored on this device.") },
             confirmButton = {
-                TextButton(onClick = {
-                    showClearConfirm = false
-                    onClearAll()
-                }) { Text("Delete all") }
+                Button(
+                    onClick = {
+                        showClearConfirm = false
+                        onClearAll()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Delete all") }
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    icon: ImageVector,
+    accent: Color,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.14f))
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            content()
+        }
     }
 }
 
@@ -242,15 +346,31 @@ private fun CourierKeyField(
     onValueChange: (String) -> Unit,
     onSave: () -> Unit
 ) {
+    val connected = value.isNotBlank()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (connected) StatusColors.Delivered else MaterialTheme.colorScheme.outlineVariant)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (connected) "Configured" else "Not set",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (connected) StatusColors.Delivered else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             label = { Text(label) },
             singleLine = true,
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         )
-        OutlinedButton(onClick = onSave) {
+        FilledTonalButton(onClick = onSave, shape = RoundedCornerShape(12.dp)) {
             Text("Save")
         }
     }
