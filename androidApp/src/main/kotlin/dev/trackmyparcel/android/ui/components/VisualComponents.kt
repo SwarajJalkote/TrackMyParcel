@@ -207,7 +207,9 @@ fun GradientPrimaryButton(
 }
 
 /**
- * Horizontal flowing dashed track + gently oscillating live truck matching the Home HTML code.
+ * Horizontal flowing dashed track with truthful truck placement.
+ * The truck stays anchored at the parcel's real progress fraction (gliding via spring only when updated);
+ * the dashed line flows forward to show active transit.
  */
 @Composable
 fun CardTruckRouteBar(
@@ -224,15 +226,13 @@ fun CardTruckRouteBar(
     val isCancelled = stage == ShipmentStage.CANCELLED || stage == ShipmentStage.RETURNED_TO_SENDER
     val isIdleSlate = isDarkGlass && stage == ShipmentStage.AWAITING_UPDATE
 
-    val baseFraction = route.fraction.coerceIn(0.08f, 0.90f)
-    val driveFrom = (baseFraction - 0.12f).coerceIn(0.10f, 0.78f)
-    val driveTo = (baseFraction + 0.14f).coerceIn(driveFrom + 0.08f, 0.88f)
+    val baseFraction = route.fraction.coerceIn(0.06f, 0.94f)
 
     val infinite = rememberInfiniteTransition(label = "card_route_motion")
     val flowPhase by if (!reduceMotion && !isDelivered && !isCancelled) {
         infinite.animateFloat(
             initialValue = 0f,
-            targetValue = -20f,
+            targetValue = -24f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 800, easing = androidx.compose.animation.core.LinearEasing),
                 repeatMode = RepeatMode.Restart
@@ -243,23 +243,12 @@ fun CardTruckRouteBar(
         remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     }
 
-    val drivenFraction by if (!reduceMotion && !isDelivered && !isCancelled && !isIdleSlate) {
-        infinite.animateFloat(
-            initialValue = driveFrom,
-            targetValue = driveTo,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "truck_drive"
-        )
-    } else {
-        animateFloatAsState(
-            targetValue = if (isDelivered) 1f else baseFraction,
-            animationSpec = AppMotion.progressSpring(),
-            label = "truck_static"
-        )
-    }
+    // Truck glides smoothly ONLY when route.fraction actually changes (no back-and-forth oscillation).
+    val truckFraction by animateFloatAsState(
+        targetValue = if (isDelivered) 1f else baseFraction,
+        animationSpec = AppMotion.progressSpring(),
+        label = "truck_fraction"
+    )
 
     val idlePulse by if (!reduceMotion && isIdleSlate) {
         infinite.animateFloat(
@@ -302,7 +291,7 @@ fun CardTruckRouteBar(
                         cap = StrokeCap.Round
                     )
                 } else {
-                    // Flowing dashed track
+                    // Continuously flowing dashed track (direction: source -> destination)
                     drawLine(
                         color = Color.White.copy(alpha = if (isIdleSlate) 0.22f else 0.38f),
                         start = Offset(0f, y),
@@ -312,7 +301,7 @@ fun CardTruckRouteBar(
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), flowPhase)
                     )
                     if (!isIdleSlate && !isCancelled) {
-                        val markerX = startX + (endX - startX) * drivenFraction
+                        val markerX = startX + (endX - startX) * truckFraction
                         drawLine(
                             color = Color.White,
                             start = Offset(0f, y),
@@ -357,7 +346,7 @@ fun CardTruckRouteBar(
                 }
             } else if (!isIdleSlate && !isCancelled) {
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.weight(drivenFraction.coerceAtLeast(0.001f)))
+                    Spacer(modifier = Modifier.weight(truckFraction.coerceAtLeast(0.001f)))
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -373,7 +362,7 @@ fun CardTruckRouteBar(
                             modifier = Modifier.size(15.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.weight((1f - drivenFraction).coerceAtLeast(0.001f)))
+                    Spacer(modifier = Modifier.weight((1f - truckFraction).coerceAtLeast(0.001f)))
                 }
             }
         }
