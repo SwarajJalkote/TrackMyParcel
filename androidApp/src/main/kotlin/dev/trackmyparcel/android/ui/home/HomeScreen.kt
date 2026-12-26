@@ -629,23 +629,34 @@ private fun GradientParcelCard(
                 }
             }
 
-            // Middle row (h-8): ETA + status pill
+            // Middle row: ETA (+ ordered date when available) + status pill
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth().height(32.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = etaText,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (expected == null && style.isDarkGlass) {
-                        Color.White.copy(alpha = 0.5f)
-                    } else {
-                        Color.White
-                    },
-                    maxLines = 1
-                )
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = etaText,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 26.sp),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (expected == null && style.isDarkGlass) {
+                            Color.White.copy(alpha = 0.5f)
+                        } else {
+                            Color.White
+                        },
+                        maxLines = 1
+                    )
+                    parcel.orderedDate?.let { ordered ->
+                        Text(
+                            text = "Ordered ${Formatters.formatDateAbsolute(ordered)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                            color = Color.White.copy(alpha = if (style.isDarkGlass) 0.55f else 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
                 when {
                     hasFetchError -> {

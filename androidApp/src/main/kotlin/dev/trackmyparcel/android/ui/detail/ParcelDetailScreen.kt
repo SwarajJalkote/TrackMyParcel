@@ -272,7 +272,10 @@ fun ParcelDetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Via $courierLabel",
+                            text = listOfNotNull(
+                                "Via $courierLabel",
+                                parcel.orderedDate?.let { "Ordered ${Formatters.formatDateAbsolute(it)}" }
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                             color = Color.White.copy(alpha = 0.72f)
                         )
@@ -580,7 +583,7 @@ private fun buildJourneySteps(parcel: Parcel, windowText: String?): List<Journey
     }
 
     val orderedStep = parcel.orderedDate?.let {
-        JourneyStep("Order placed", Formatters.formatDate(it), StepState.COMPLETED, Icons.Rounded.Check)
+        JourneyStep("Order placed", Formatters.formatDateAbsolute(it), StepState.COMPLETED, Icons.Rounded.Check)
     }
 
     if (parcel.stage == ShipmentStage.DELIVERED) {
