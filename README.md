@@ -16,6 +16,7 @@ Open-source, local-first parcel tracking app for **Android 14+ (`minSdk = 34`)**
 Grab the latest APK directly from [`releases/`](releases/README.md):
 - **[TrackMyParcel-v1.0.0.apk](releases/v1.0.0/TrackMyParcel-v1.0.0.apk)** (`3.3 MB`, Android 14 / API 34+, `dev.trackmyparcel.android`)
 - Checksum: [`releases/v1.0.0/SHA256SUMS.txt`](releases/v1.0.0/SHA256SUMS.txt)
+- Full history: [`CHANGELOG.md`](CHANGELOG.md)
 
 ```bash
 cd releases/v1.0.0 && shasum -a 256 -c SHA256SUMS.txt
