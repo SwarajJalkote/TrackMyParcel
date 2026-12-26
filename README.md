@@ -1,6 +1,16 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="TrackMyParcel icon" width="96" height="96" />
+</p>
+
 # TrackMyParcel
 
 Open-source, local-first parcel tracking app for **Android 14+ (`minSdk = 34`)** built with Jetpack Compose, Material 3, dark mode, optional Material You dynamic color, and smooth reduced-motion-aware animations. No account, no telemetry, no backend server required.
+
+## Screenshots
+
+| Home | Live tracking | Add parcel | Settings | Share link |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/assets/home.png" alt="Home screen" width="180" /> | <img src="docs/assets/detail.png" alt="Live tracking screen" width="180" /> | <img src="docs/assets/add-parcel.png" alt="Add parcel sheet" width="180" /> | <img src="docs/assets/settings.png" alt="Settings screen" width="180" /> | <img src="docs/assets/share.png" alt="Share tracking link" width="180" /> |
 
 ## Download (v1.0.0)
 Grab the latest APK directly from [`releases/`](releases/README.md):
