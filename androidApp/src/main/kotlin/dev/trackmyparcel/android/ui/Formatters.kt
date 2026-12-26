@@ -68,7 +68,7 @@ object Formatters {
         is SyncError.MissingApiKey -> "Add API key for ${error.providerId} in Settings"
         SyncError.NotFound -> "Tracking link returned 404"
         SyncError.UnsupportedFormat -> "Manual tracking (no public structured feed)"
-        is SyncError.HttpFailure -> "HTTP ${error.code}"
+        is SyncError.HttpFailure -> "Couldn't auto-fetch (HTTP ${error.code}) — open link"
         is SyncError.Unknown -> error.message
     }
 

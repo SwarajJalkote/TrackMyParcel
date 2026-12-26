@@ -55,8 +55,8 @@ class AndroidDeliveryNotifier(private val context: Context) {
         }
     }
 
-    fun notifyDeliveringToday(parcels: List<Parcel>) {
-        if (parcels.isEmpty() || !hasPermission()) return
+    fun notifyDeliveringToday(parcels: List<Parcel>): Boolean {
+        if (parcels.isEmpty() || !hasPermission()) return false
         NotificationChannels.ensureCreated(context)
         val manager = NotificationManagerCompat.from(context)
 
@@ -71,7 +71,7 @@ class AndroidDeliveryNotifier(private val context: Context) {
                 .setContentIntent(parcelPendingIntent(parcel.id.value))
                 .build()
             manager.notify(parcel.id.value.hashCode(), notification)
-            return
+            return true
         }
 
         val inboxStyle = NotificationCompat.InboxStyle()
@@ -89,6 +89,7 @@ class AndroidDeliveryNotifier(private val context: Context) {
             .setContentIntent(homePendingIntent())
             .build()
         manager.notify(SUMMARY_NOTIFICATION_ID, summary)
+        return true
     }
 
     private fun parcelPendingIntent(parcelId: String): PendingIntent {

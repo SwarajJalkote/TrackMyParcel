@@ -34,8 +34,7 @@ class ParcelSyncWorker(
         if (container.settingsStore.settings.value.notifyDeliveringToday) {
             val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
             val candidates = container.repository.getDeliveringTodayCandidates(today)
-            if (candidates.isNotEmpty()) {
-                container.notifier.notifyDeliveringToday(candidates)
+            if (candidates.isNotEmpty() && container.notifier.notifyDeliveringToday(candidates)) {
                 container.repository.markTodayNotified(candidates.map { it.id }, today)
             }
         }
@@ -58,8 +57,7 @@ class DailyDeliveryCheckWorker(
         if (settings.notifyDeliveringToday) {
             val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
             val candidates = container.repository.getDeliveringTodayCandidates(today)
-            if (candidates.isNotEmpty()) {
-                container.notifier.notifyDeliveringToday(candidates)
+            if (candidates.isNotEmpty() && container.notifier.notifyDeliveringToday(candidates)) {
                 container.repository.markTodayNotified(candidates.map { it.id }, today)
             }
         }

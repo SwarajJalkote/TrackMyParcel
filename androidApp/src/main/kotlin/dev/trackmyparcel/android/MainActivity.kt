@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestPermission()
                 ) { granted ->
                     hasNotifPerm = granted
+                    if (granted) viewModel.checkTodayNotifications()
                 }
 
                 val createBackupLauncher = rememberLauncherForActivityResult(

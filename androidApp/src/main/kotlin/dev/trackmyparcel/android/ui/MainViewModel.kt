@@ -276,12 +276,15 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun checkTodayNotifications() {
+        viewModelScope.launch { notifyTodayIfNeeded() }
+    }
+
     private suspend fun notifyTodayIfNeeded() {
         if (!container.settingsStore.settings.value.notifyDeliveringToday) return
         val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
         val candidates = container.repository.getDeliveringTodayCandidates(today)
-        if (candidates.isNotEmpty()) {
-            container.notifier.notifyDeliveringToday(candidates)
+        if (candidates.isNotEmpty() && container.notifier.notifyDeliveringToday(candidates)) {
             container.repository.markTodayNotified(candidates.map { it.id }, today)
         }
     }
