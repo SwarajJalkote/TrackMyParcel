@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.trackmyparcel.android.ui.components.CourierLogoBadge
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
 import dev.trackmyparcel.android.ui.theme.AppPalette
@@ -233,20 +234,15 @@ fun FixTrackingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(16.dp)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(AppPalette.BrandBlue.copy(alpha = 0.16f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Language,
-                            contentDescription = null,
-                            tint = AppPalette.BrandBlue,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
+                    CourierLogoBadge(
+                        courierId = parcel.courierId,
+                        canonicalUrl = parcel.canonicalUrl,
+                        fallbackIcon = Icons.Rounded.Language,
+                        size = 42.dp,
+                        cornerRadius = 13.dp,
+                        fallbackContainerColor = AppPalette.BrandBlue.copy(alpha = 0.16f),
+                        fallbackTint = AppPalette.BrandBlue
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

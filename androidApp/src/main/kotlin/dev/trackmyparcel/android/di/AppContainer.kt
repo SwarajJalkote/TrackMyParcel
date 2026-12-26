@@ -3,6 +3,7 @@ package dev.trackmyparcel.android.di
 import android.content.Context
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import dev.trackmyparcel.android.logos.CourierLogoStore
 import dev.trackmyparcel.android.notification.AndroidDeliveryNotifier
 import dev.trackmyparcel.android.settings.SettingsStore
 import dev.trackmyparcel.core.data.ParcelRepository
@@ -38,13 +39,15 @@ class AppContainer(context: Context) {
     val etaEstimator: EtaEstimator = EtaEstimator(geoCatalog)
     val notifier: AndroidDeliveryNotifier = AndroidDeliveryNotifier(appContext)
 
-    private val httpClient: HttpClient = HttpClient(Android) {
+    val httpClient: HttpClient = HttpClient(Android) {
         install(HttpTimeout) {
             requestTimeoutMillis = 15_000
             connectTimeoutMillis = 10_000
             socketTimeoutMillis = 15_000
         }
     }
+
+    val logoStore: CourierLogoStore = CourierLogoStore(appContext, httpClient)
 
     val providerRegistry: ProviderRegistry = ProviderRegistry(
         providers = listOf(

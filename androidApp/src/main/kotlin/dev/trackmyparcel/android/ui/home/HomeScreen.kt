@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import dev.trackmyparcel.android.ui.Formatters
 import dev.trackmyparcel.android.ui.HomeUiState
 import dev.trackmyparcel.android.ui.components.CardTruckRouteBar
+import dev.trackmyparcel.android.ui.components.CourierLogoBadge
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.components.parcelCardStyle
 import dev.trackmyparcel.android.ui.components.parcelCategoryIcon
@@ -596,22 +597,17 @@ private fun GradientParcelCard(
             verticalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxSize()
         ) {
-            // Top row (h-10)
+            // Top row (h-10): cached/bundled courier logo badge + title + courier subtitle
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = if (style.isDarkGlass) 0.1f else 0.2f))
-                ) {
-                    Icon(
-                        imageVector = parcelCategoryIcon(parcel.title),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                CourierLogoBadge(
+                    courierId = parcel.courierId,
+                    canonicalUrl = parcel.canonicalUrl,
+                    fallbackIcon = parcelCategoryIcon(parcel.title),
+                    size = 40.dp,
+                    cornerRadius = 14.dp,
+                    fallbackContainerColor = Color.White.copy(alpha = if (style.isDarkGlass) 0.1f else 0.2f),
+                    fallbackTint = Color.White
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

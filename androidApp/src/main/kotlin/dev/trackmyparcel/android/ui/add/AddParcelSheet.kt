@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.trackmyparcel.android.ui.components.CourierLogoBadge
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
 import dev.trackmyparcel.android.ui.theme.AppPalette
@@ -196,20 +197,15 @@ fun AddParcelSheet(
                         .border(1.dp, Color(0xFF4C3E82), RoundedCornerShape(20.dp))
                         .padding(14.dp)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Inventory2,
-                            contentDescription = null,
-                            tint = AppPalette.BrandBlue,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                    CourierLogoBadge(
+                        courierId = parsed.courierId,
+                        canonicalUrl = parsed.canonicalUrl,
+                        fallbackIcon = Icons.Rounded.Inventory2,
+                        size = 44.dp,
+                        cornerRadius = 14.dp,
+                        fallbackContainerColor = Color.White,
+                        fallbackTint = AppPalette.BrandBlue
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

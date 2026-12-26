@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import dev.trackmyparcel.android.notification.NotificationChannels
 import dev.trackmyparcel.android.settings.ThemeMode
 import dev.trackmyparcel.android.ui.MainViewModel
 import dev.trackmyparcel.android.ui.add.AddParcelSheet
+import dev.trackmyparcel.android.ui.components.LocalCourierLogoStore
 import dev.trackmyparcel.android.ui.detail.ParcelDetailScreen
 import dev.trackmyparcel.android.ui.fix.FixTrackingScreen
 import dev.trackmyparcel.android.ui.home.HomeScreen
@@ -93,6 +95,8 @@ class MainActivity : ComponentActivity() {
 
                 val appContainer = (application as TrackMyParcelApp).container
                 var hasNotifPerm by remember { mutableStateOf(appContainer.notifier.hasPermission()) }
+
+                CompositionLocalProvider(LocalCourierLogoStore provides appContainer.logoStore) {
 
                 val notifPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
@@ -255,6 +259,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
+                }
                 }
             }
         }

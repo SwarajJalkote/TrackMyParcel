@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,8 +37,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +50,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
@@ -52,17 +58,77 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.trackmyparcel.android.logos.CourierLogoStore
 import dev.trackmyparcel.android.ui.theme.AppMotion
 import dev.trackmyparcel.android.ui.theme.AppPalette
+import dev.trackmyparcel.core.model.CourierId
 import dev.trackmyparcel.core.model.Parcel
 import dev.trackmyparcel.core.model.RouteProgress
 import dev.trackmyparcel.core.model.ShipmentStage
 import dev.trackmyparcel.core.model.TimingStatus
+
+/** Local provider so screens render cached courier logos without parameter drilling. */
+val LocalCourierLogoStore = compositionLocalOf<CourierLogoStore?> { null }
+
+/**
+ * Displays the courier's locally cached/bundled logo (fetching once and storing forever if missing).
+ * Falls back cleanly to [fallbackIcon] when offline & uncached.
+ */
+@Composable
+fun CourierLogoBadge(
+    courierId: CourierId,
+    canonicalUrl: String?,
+    fallbackIcon: ImageVector,
+    size: Dp = 40.dp,
+    cornerRadius: Dp = 14.dp,
+    fallbackContainerColor: Color = Color.White.copy(alpha = 0.2f),
+    fallbackTint: Color = Color.White,
+    modifier: Modifier = Modifier
+) {
+    val logoStore = LocalCourierLogoStore.current
+    var bitmap by remember(courierId, canonicalUrl) {
+        mutableStateOf<ImageBitmap?>(logoStore?.peek(courierId, canonicalUrl))
+    }
+
+    LaunchedEffect(courierId, canonicalUrl, logoStore) {
+        if (logoStore != null && bitmap == null) {
+            bitmap = logoStore.getOrFetch(courierId, canonicalUrl)
+        }
+    }
+
+    val loaded = bitmap
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(if (loaded != null) Color.White else fallbackContainerColor)
+    ) {
+        if (loaded != null) {
+            Image(
+                bitmap = loaded,
+                contentDescription = "${courierId.value} logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .size(size - 10.dp)
+                    .clip(RoundedCornerShape((cornerRadius - 4.dp).coerceAtLeast(4.dp)))
+            )
+        } else {
+            Icon(
+                imageVector = fallbackIcon,
+                contentDescription = null,
+                tint = fallbackTint,
+                modifier = Modifier.size(size * 0.5f)
+            )
+        }
+    }
+}
 
 /** Single owner for picking each parcel card's rich gradient theme matching the mockups. */
 data class ParcelCardStyle(
