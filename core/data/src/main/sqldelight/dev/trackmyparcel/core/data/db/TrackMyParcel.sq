@@ -99,6 +99,8 @@ updateAfterSyncSuccess:
 UPDATE parcels
 SET title = COALESCE(:title, title),
     store_name = COALESCE(:storeName, store_name),
+    tracking_url = COALESCE(:trackingUrl, tracking_url),
+    canonical_url = COALESCE(:canonicalUrl, canonical_url),
     stage = :stage,
     capability = :capability,
     origin_json = COALESCE(:originJson, origin_json),

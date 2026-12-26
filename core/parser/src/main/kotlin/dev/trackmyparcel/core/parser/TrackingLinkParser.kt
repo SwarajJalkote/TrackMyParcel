@@ -14,7 +14,8 @@ data class CourierRule(
     val hosts: List<String> = emptyList(),
     val urlPathRegex: String? = null,
     val queryKeys: List<String> = emptyList(),
-    val trackingIdRegex: String? = null
+    val trackingIdRegex: String? = null,
+    val trackingUrlTemplate: String? = null
 )
 
 data class ParsedLink(
@@ -24,7 +25,8 @@ data class ParsedLink(
     val courierDisplayName: String,
     val trackingNumber: String?,
     val suggestedTitle: String?,
-    val confidence: Float
+    val confidence: Float,
+    val suggestedTrackingUrl: String? = null
 )
 
 interface TrackingLinkParser {
@@ -76,13 +78,16 @@ class DefaultTrackingLinkParser(
                 rule.trackingIdRegex?.let { Regex(it, RegexOption.IGNORE_CASE).matches(compactToken) } == true
             }
             if (matchedRule != null) {
+                val id = compactToken.uppercase()
+                val suggestedUrl = matchedRule.trackingUrlTemplate?.replace("{id}", id)
                 return ParsedLink(
                     rawInput = safeInput,
                     canonicalUrl = null,
+                    suggestedTrackingUrl = suggestedUrl,
                     courierId = CourierId(matchedRule.id),
                     courierDisplayName = matchedRule.displayName,
-                    trackingNumber = compactToken.uppercase(),
-                    suggestedTitle = "${matchedRule.displayName} • ${compactToken.takeLast(6).uppercase()}",
+                    trackingNumber = id,
+                    suggestedTitle = "${matchedRule.displayName} • ${id.takeLast(6)}",
                     confidence = 0.85f
                 )
             }
@@ -163,6 +168,7 @@ class DefaultTrackingLinkParser(
             return ParsedLink(
                 rawInput = rawInput,
                 canonicalUrl = canonicalUrl,
+                suggestedTrackingUrl = canonicalUrl,
                 courierId = CourierId(matchedRule.id),
                 courierDisplayName = matchedRule.displayName,
                 trackingNumber = trackingNumber,
@@ -179,6 +185,7 @@ class DefaultTrackingLinkParser(
         return ParsedLink(
             rawInput = rawInput,
             canonicalUrl = canonicalUrl,
+            suggestedTrackingUrl = canonicalUrl,
             courierId = CourierId.GENERIC,
             courierDisplayName = hostLabel,
             trackingNumber = genericId,

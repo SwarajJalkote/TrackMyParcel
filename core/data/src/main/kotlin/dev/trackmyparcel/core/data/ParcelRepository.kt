@@ -272,10 +272,18 @@ class SqlDelightParcelRepository(
                 val upgradedTitle = snap.suggestedTitle?.takeIf { candidate ->
                     candidate.isNotBlank() && isPlaceholderTitle(existing.title, existing.tracking_number)
                 }
+                val candidateUrl = snap.trackingUrl?.trim()?.takeIf { it.startsWith("https://") }
+                // Only promote a discovered URL when the user did not supply one (canonical_url == null).
+                val canPromoteUrl = candidateUrl != null &&
+                    existing.canonical_url == null &&
+                    (queries.selectParcelByCanonicalUrl(candidateUrl).executeAsOneOrNull()?.let { it.id == id.value } ?: true)
+                val promotedUrl = if (canPromoteUrl) candidateUrl else null
                 db.transaction {
                     queries.updateAfterSyncSuccess(
                         title = upgradedTitle,
                         storeName = snap.storeName?.trim()?.ifEmpty { null },
+                        trackingUrl = promotedUrl,
+                        canonicalUrl = promotedUrl,
                         stage = snap.stage.name,
                         capability = capability.name,
                         originJson = snap.origin?.let { json.encodeToString(it) },

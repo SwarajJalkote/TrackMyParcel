@@ -155,7 +155,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     ) {
         viewModelScope.launch {
             val parsed = container.linkParser.parse(rawInput)
-            val trackingUrl = parsed.canonicalUrl ?: rawInput.trim()
+            val trackingUrl = parsed.canonicalUrl ?: parsed.suggestedTrackingUrl ?: rawInput.trim()
             val destination = destinationText.trim().takeIf { it.isNotEmpty() }?.let { text ->
                 container.geoCatalog.resolve(GeoPlace(label = text))
             }
@@ -280,7 +280,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             isRefreshing.value = true
             val parsed = container.linkParser.parse(rawInput)
-            val trackingUrl = parsed.canonicalUrl ?: rawInput.trim()
+            val trackingUrl = parsed.canonicalUrl ?: parsed.suggestedTrackingUrl ?: rawInput.trim()
             container.repository.updateTrackingIdentity(
                 id = id,
                 trackingUrl = trackingUrl,

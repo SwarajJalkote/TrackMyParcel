@@ -5,7 +5,8 @@
     "hosts": ["delhivery.com", "track.delhivery.com", "www.delhivery.com"],
     "urlPathRegex": "/track(?:-v2)?/package/([A-Za-z0-9]{10,20})",
     "queryKeys": ["waybill", "awb", "trackingNumber"],
-    "trackingIdRegex": "^\\d{12,15}$"
+    "trackingIdRegex": "^\\d{12,15}$",
+    "trackingUrlTemplate": "https://www.delhivery.com/track/package/{id}"
   },
   {
     "id": "shiprocket",
@@ -13,7 +14,8 @@
     "hosts": ["shiprocket.co", "www.shiprocket.co", "shiprocket.in", "track.shiprocket.in"],
     "urlPathRegex": "/tracking/(?:order/)?([A-Za-z0-9\\-]{6,24})",
     "queryKeys": ["awb", "order_id", "tracking"],
-    "trackingIdRegex": null
+    "trackingIdRegex": null,
+    "trackingUrlTemplate": "https://shiprocket.co/tracking/{id}"
   },
   {
     "id": "indiapost",
@@ -29,7 +31,8 @@
     "hosts": ["bluedart.com", "www.bluedart.com"],
     "urlPathRegex": null,
     "queryKeys": ["numbers", "awb", "tracking"],
-    "trackingIdRegex": "^\\d{11}$"
+    "trackingIdRegex": "^\\d{11}$",
+    "trackingUrlTemplate": "https://www.bluedart.com/tracking?numbers={id}"
   },
   {
     "id": "ekart",
@@ -37,7 +40,8 @@
     "hosts": ["ekartlogistics.com", "www.ekartlogistics.com"],
     "urlPathRegex": "/shipmenttrack/([A-Za-z0-9]{8,20})",
     "queryKeys": ["trackingId", "id"],
-    "trackingIdRegex": "^FMPC\\d{8,14}$"
+    "trackingIdRegex": "^FMPC\\d{8,14}$",
+    "trackingUrlTemplate": "https://ekartlogistics.com/shipmenttrack/{id}"
   },
   {
     "id": "dtdc",
@@ -45,7 +49,8 @@
     "hosts": ["dtdc.in", "www.dtdc.in", "dtdc.com", "tracking.dtdc.com"],
     "urlPathRegex": "/tracking/([A-Za-z0-9]{7,18})",
     "queryKeys": ["strCnno", "cnno", "tracking"],
-    "trackingIdRegex": "^[A-Z]\\d{8}$"
+    "trackingIdRegex": "^[A-Z]\\d{8}$",
+    "trackingUrlTemplate": "https://www.dtdc.in/tracking/{id}"
   },
   {
     "id": "usps",
@@ -53,7 +58,8 @@
     "hosts": ["tools.usps.com", "usps.com", "www.usps.com"],
     "urlPathRegex": null,
     "queryKeys": ["tLabels", "qtc_tLabels1", "trackNums"],
-    "trackingIdRegex": "^(?:9[2345]\\d{20}|[A-Z]{2}\\d{9}US)$"
+    "trackingIdRegex": "^(?:9[2345]\\d{20}|[A-Z]{2}\\d{9}US)$",
+    "trackingUrlTemplate": "https://tools.usps.com/go/TrackConfirmAction?tLabels={id}"
   },
   {
     "id": "ups",
@@ -61,7 +67,8 @@
     "hosts": ["ups.com", "www.ups.com"],
     "urlPathRegex": null,
     "queryKeys": ["tracknum", "trackNums", "loc"],
-    "trackingIdRegex": "^1Z[A-Z0-9]{16}$"
+    "trackingIdRegex": "^1Z[A-Z0-9]{16}$",
+    "trackingUrlTemplate": "https://www.ups.com/track?tracknum={id}"
   },
   {
     "id": "fedex",
@@ -69,7 +76,8 @@
     "hosts": ["fedex.com", "www.fedex.com"],
     "urlPathRegex": null,
     "queryKeys": ["trknbr", "tracknumbers", "trackingnumber"],
-    "trackingIdRegex": "^(?:\\d{12}|\\d{15}|\\d{20})$"
+    "trackingIdRegex": "^(?:\\d{12}|\\d{15}|\\d{20})$",
+    "trackingUrlTemplate": "https://www.fedex.com/fedextrack/?trknbr={id}"
   },
   {
     "id": "dhl",
@@ -77,7 +85,8 @@
     "hosts": ["dhl.com", "www.dhl.com", "dhl.de", "nolp.dhl.de"],
     "urlPathRegex": "/track/([A-Za-z0-9]{8,24})",
     "queryKeys": ["tracking-id", "AWB", "piececode", "tracking"],
-    "trackingIdRegex": "^JD\\d{18}$"
+    "trackingIdRegex": "^JD\\d{18}$",
+    "trackingUrlTemplate": "https://www.dhl.com/track/{id}"
   },
   {
     "id": "amazon",

@@ -170,6 +170,7 @@ class ShiprocketProviderTest {
         assertEquals(LocalDate(2026, 12, 25), snap.orderedDate)
         assertEquals(LocalDate(2026, 12, 28), snap.carrierExpectedDate)
         assertEquals("Corridor Seven Coffee Roasters", snap.storeName)
+        assertEquals("https://shiprocket.co/tracking/1091414416994", snap.trackingUrl)
         assertEquals("Nagpur", snap.origin?.label)
         assertEquals("Amravati", snap.destination?.label)
         assertEquals("Corridor Seven Coffee Roasters", snap.suggestedTitle)

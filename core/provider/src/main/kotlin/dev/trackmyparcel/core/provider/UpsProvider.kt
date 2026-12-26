@@ -113,7 +113,8 @@ class UpsProvider(
                 currentLocation = currentLocation,
                 origin = origin,
                 destination = destination,
-                actualDeliveredDate = actualDeliveredDate
+                actualDeliveredDate = actualDeliveredDate,
+                trackingUrl = "https://www.ups.com/track?tracknum=$number"
             )
         )
     }

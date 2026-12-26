@@ -152,4 +152,60 @@ class ParcelRepositoryTest {
         assertEquals("Corridor Seven Coffee Roasters", repository.getById(placeholder.parcelId)?.title)
         assertEquals("Morning Coffee Beans", repository.getById(custom.parcelId)?.title)
     }
+
+    @Test
+    fun `promotes discovered tracking url only when user added bare id`() = runTest {
+        val bareId = repository.addOrGetExisting(
+            NewParcelDraft(
+                title = "Coffee",
+                trackingUrl = "https://www.delhivery.com/track/package/1091414416994",
+                canonicalUrl = null,
+                courierId = CourierId("delhivery"),
+                trackingNumber = "1091414416994",
+                capability = ProviderCapability.STRUCTURED_PAGE
+            )
+        ) as AddResult.Created
+        val fromLink = repository.addOrGetExisting(
+            NewParcelDraft(
+                title = "Keyboard",
+                trackingUrl = "https://example.com/track/999",
+                canonicalUrl = "https://example.com/track/999",
+                courierId = CourierId("shiprocket"),
+                trackingNumber = "999",
+                capability = ProviderCapability.STRUCTURED_PAGE
+            )
+        ) as AddResult.Created
+
+        repository.applySyncResult(
+            id = bareId.parcelId,
+            capability = ProviderCapability.STRUCTURED_PAGE,
+            result = FetchResult.Updated(
+                ProviderSnapshot(
+                    stage = ShipmentStage.IN_TRANSIT,
+                    trackingUrl = "https://shiprocket.co/tracking/1091414416994"
+                )
+            ),
+            now = fixedClock.now()
+        )
+        repository.applySyncResult(
+            id = fromLink.parcelId,
+            capability = ProviderCapability.STRUCTURED_PAGE,
+            result = FetchResult.Updated(
+                ProviderSnapshot(
+                    stage = ShipmentStage.IN_TRANSIT,
+                    trackingUrl = "https://shiprocket.co/tracking/999"
+                )
+            ),
+            now = fixedClock.now()
+        )
+
+        val healed = repository.getById(bareId.parcelId)!!
+        assertEquals("https://shiprocket.co/tracking/1091414416994", healed.trackingUrl)
+        assertEquals("https://shiprocket.co/tracking/1091414416994", healed.canonicalUrl)
+        assertEquals("1091414416994", healed.trackingNumber)
+
+        val preserved = repository.getById(fromLink.parcelId)!!
+        assertEquals("https://example.com/track/999", preserved.trackingUrl)
+        assertEquals("https://example.com/track/999", preserved.canonicalUrl)
+    }
 }

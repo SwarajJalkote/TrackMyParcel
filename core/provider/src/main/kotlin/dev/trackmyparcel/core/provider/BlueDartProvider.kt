@@ -125,7 +125,8 @@ class BlueDartProvider(
                 currentLocation = events.firstOrNull { it.location != null }?.location,
                 origin = events.lastOrNull { it.location != null }?.location,
                 destination = destination,
-                actualDeliveredDate = actualDeliveredDate
+                actualDeliveredDate = actualDeliveredDate,
+                trackingUrl = "https://www.bluedart.com/tracking?numbers=$awb"
             )
         )
     }

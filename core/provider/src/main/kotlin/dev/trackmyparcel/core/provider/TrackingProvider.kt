@@ -29,7 +29,8 @@ data class ProviderSnapshot(
     val actualDeliveredDate: LocalDate? = null,
     val etag: String? = null,
     val suggestedTitle: String? = null,
-    val storeName: String? = null
+    val storeName: String? = null,
+    val trackingUrl: String? = null
 )
 
 sealed interface FetchResult {

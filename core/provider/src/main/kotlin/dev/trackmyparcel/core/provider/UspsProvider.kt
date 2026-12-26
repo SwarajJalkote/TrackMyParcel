@@ -111,7 +111,8 @@ class UspsProvider(
                 currentLocation = events.firstOrNull { it.location != null }?.location,
                 origin = events.lastOrNull { it.location != null }?.location,
                 destination = if (stage == ShipmentStage.DELIVERED) events.firstOrNull { it.location != null }?.location else null,
-                actualDeliveredDate = actualDeliveredDate
+                actualDeliveredDate = actualDeliveredDate,
+                trackingUrl = "https://tools.usps.com/go/TrackConfirmAction?tLabels=$number"
             )
         )
     }

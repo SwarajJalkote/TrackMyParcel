@@ -121,7 +121,8 @@ class DelhiveryProvider(
                 currentLocation = currentLocation,
                 origin = origin,
                 destination = destination,
-                actualDeliveredDate = actualDeliveredDate
+                actualDeliveredDate = actualDeliveredDate,
+                trackingUrl = "https://www.delhivery.com/track/package/$awb"
             )
         )
     }

@@ -257,7 +257,8 @@ internal fun mapShiprocketTrackingData(
             destination = destination,
             actualDeliveredDate = actualDeliveredDate,
             suggestedTitle = brandTitle ?: summary?.courierName?.takeIf { it.isNotBlank() }?.let { "$it • ${awb.takeLast(6)}" },
-            storeName = brandTitle
+            storeName = brandTitle,
+            trackingUrl = "https://shiprocket.co/tracking/$awb"
         )
     )
 }

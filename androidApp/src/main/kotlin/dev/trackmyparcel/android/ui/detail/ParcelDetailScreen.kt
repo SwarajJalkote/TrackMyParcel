@@ -198,7 +198,7 @@ fun ParcelDetailScreen(
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Share,
                     contentDescription = "Share tracking link",
-                    onClick = { onShare(parcel.trackingUrl) }
+                    onClick = { onShare(parcel.canonicalUrl ?: parcel.trackingUrl) }
                 )
                 if (!pendingRemoval) {
                     Box(

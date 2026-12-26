@@ -39,6 +39,15 @@ class TrackingLinkParserTest {
     }
 
     @Test
+    fun `builds suggested tracking url for bare delhivery id`() {
+        val result = parser.parse("1091414416994")
+        assertEquals(CourierId("delhivery"), result.courierId)
+        assertEquals("1091414416994", result.trackingNumber)
+        assertNull(result.canonicalUrl)
+        assertEquals("https://www.delhivery.com/track/package/1091414416994", result.suggestedTrackingUrl)
+    }
+
+    @Test
     fun `rejects non-http schemes safely`() {
         val result = parser.parse("javascript:alert(1)")
         assertNull(result.canonicalUrl)
