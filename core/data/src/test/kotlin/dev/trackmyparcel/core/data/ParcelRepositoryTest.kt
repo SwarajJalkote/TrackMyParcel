@@ -108,4 +108,48 @@ class ParcelRepositoryTest {
         assertEquals(1, freshImport.imported)
         assertEquals(1, repository.getAllSnapshot().count { it.section == ParcelSection.DELIVERED })
     }
+
+    @Test
+    fun `auto upgrades placeholder title from suggestedTitle without overwriting custom name`() = runTest {
+        val placeholder = repository.addOrGetExisting(
+            NewParcelDraft(
+                title = "Delhivery • 416994",
+                trackingUrl = "https://shiprocket.co/tracking/1091414416994",
+                canonicalUrl = "https://shiprocket.co/tracking/1091414416994",
+                courierId = CourierId("delhivery"),
+                trackingNumber = "1091414416994",
+                capability = ProviderCapability.STRUCTURED_PAGE
+            )
+        ) as AddResult.Created
+        val custom = repository.addOrGetExisting(
+            NewParcelDraft(
+                title = "Morning Coffee Beans",
+                trackingUrl = "https://shiprocket.co/tracking/2222222222222",
+                canonicalUrl = "https://shiprocket.co/tracking/2222222222222",
+                courierId = CourierId("shiprocket"),
+                trackingNumber = "2222222222222",
+                capability = ProviderCapability.STRUCTURED_PAGE
+            )
+        ) as AddResult.Created
+
+        repository.applySyncResult(
+            id = placeholder.parcelId,
+            capability = ProviderCapability.STRUCTURED_PAGE,
+            result = FetchResult.Updated(
+                ProviderSnapshot(stage = ShipmentStage.IN_TRANSIT, suggestedTitle = "Corridor Seven Coffee Roasters")
+            ),
+            now = fixedClock.now()
+        )
+        repository.applySyncResult(
+            id = custom.parcelId,
+            capability = ProviderCapability.STRUCTURED_PAGE,
+            result = FetchResult.Updated(
+                ProviderSnapshot(stage = ShipmentStage.IN_TRANSIT, suggestedTitle = "Corridor Seven Coffee Roasters")
+            ),
+            now = fixedClock.now()
+        )
+
+        assertEquals("Corridor Seven Coffee Roasters", repository.getById(placeholder.parcelId)?.title)
+        assertEquals("Morning Coffee Beans", repository.getById(custom.parcelId)?.title)
+    }
 }

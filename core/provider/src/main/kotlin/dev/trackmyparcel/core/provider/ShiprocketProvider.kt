@@ -68,7 +68,7 @@ class ShiprocketProvider(
         }
         val payload = runCatching { json.decodeFromString<ShiprocketTrackResponse>(body) }.getOrNull()
             ?: return FetchResult.Failed(SyncError.UnsupportedFormat)
-        return mapShiprocketTrackingData(request, awb, payload.trackingData, payload.meta?.title)
+        return mapShiprocketTrackingData(request, awb, payload.trackingData, payload.meta?.title, payload.company?.name)
     }
 
     companion object {
@@ -137,7 +137,7 @@ class ShiprocketPublicPageProvider(
             ?: return FetchResult.Failed(SyncError.UnsupportedFormat)
         val payload = runCatching { json.decodeFromString<ShiprocketPublicApiData>(apiDataJson) }.getOrNull()
             ?: return FetchResult.Failed(SyncError.UnsupportedFormat)
-        return mapShiprocketTrackingData(request, awb, payload.trackingData, payload.meta?.title)
+        return mapShiprocketTrackingData(request, awb, payload.trackingData, payload.meta?.title, payload.company?.name)
     }
 
     /** Brace-balanced extraction of a top-level JS object literal (handles escaped quotes cleanly). */
@@ -183,7 +183,8 @@ internal fun mapShiprocketTrackingData(
     request: FetchRequest,
     awb: String,
     data: ShiprocketTrackingData?,
-    metaTitle: String?
+    metaTitle: String?,
+    companyName: String? = null
 ): FetchResult {
     if (data == null) return FetchResult.Failed(SyncError.NotFound)
     if (data.trackStatus == 0 && data.shipmentTrack.isEmpty() && data.shipmentTrackActivities.isEmpty()) {
@@ -237,10 +238,11 @@ internal fun mapShiprocketTrackingData(
         null
     }
 
-    val brandTitle = metaTitle
-        ?.substringBefore(" - Order Tracking")
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() && !it.equals("Shiprocket", ignoreCase = true) }
+    val brandTitle = companyName?.trim()?.takeIf { it.isNotEmpty() && !it.equals("Shiprocket", ignoreCase = true) }
+        ?: metaTitle
+            ?.substringBefore(" - Order Tracking")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals("Shiprocket", ignoreCase = true) }
 
     return FetchResult.Updated(
         ProviderSnapshot(
@@ -283,13 +285,22 @@ private fun parseShiprocketTimestamp(raw: String?): Instant? {
 @Serializable
 internal data class ShiprocketTrackResponse(
     @SerialName("tracking_data") val trackingData: ShiprocketTrackingData? = null,
-    val meta: ShiprocketMeta? = null
+    val meta: ShiprocketMeta? = null,
+    val company: ShiprocketCompany? = null
 )
 
 @Serializable
 internal data class ShiprocketPublicApiData(
     @SerialName("tracking_data") val trackingData: ShiprocketTrackingData? = null,
-    val meta: ShiprocketMeta? = null
+    val meta: ShiprocketMeta? = null,
+    val company: ShiprocketCompany? = null
+)
+
+@Serializable
+internal data class ShiprocketCompany(
+    val name: String? = null,
+    val website: String? = null,
+    val logo: String? = null
 )
 
 @Serializable

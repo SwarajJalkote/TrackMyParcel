@@ -95,7 +95,8 @@ WHERE id = ?;
 
 updateAfterSyncSuccess:
 UPDATE parcels
-SET stage = :stage,
+SET title = COALESCE(:title, title),
+    stage = :stage,
     capability = :capability,
     origin_json = COALESCE(:originJson, origin_json),
     current_location_json = COALESCE(:currentLocationJson, current_location_json),

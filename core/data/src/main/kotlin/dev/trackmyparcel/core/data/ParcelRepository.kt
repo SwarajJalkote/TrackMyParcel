@@ -267,8 +267,12 @@ class SqlDelightParcelRepository(
         when (result) {
             is FetchResult.Updated -> {
                 val snap = result.snapshot
+                val upgradedTitle = snap.suggestedTitle?.takeIf { candidate ->
+                    candidate.isNotBlank() && isPlaceholderTitle(existing.title, existing.tracking_number)
+                }
                 db.transaction {
                     queries.updateAfterSyncSuccess(
+                        title = upgradedTitle,
                         stage = snap.stage.name,
                         capability = capability.name,
                         originJson = snap.origin?.let { json.encodeToString(it) },
@@ -435,6 +439,15 @@ class SqlDelightParcelRepository(
                 consecutive_429 = consecutive429.toLong()
             )
         }
+
+    private fun isPlaceholderTitle(title: String, trackingNumber: String?): Boolean {
+        val t = title.trim()
+        if (t.isEmpty() || t.equals("Parcel", ignoreCase = true)) return true
+        if (t.endsWith(" parcel", ignoreCase = true)) return true
+        if (trackingNumber != null && (t == trackingNumber || t.endsWith("• ${trackingNumber.takeLast(6)}"))) return true
+        if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(t)) return true // accidentally pasted date
+        return false
+    }
 
     private fun Parcels.toDomain(
         eventRows: List<Tracking_events>,
