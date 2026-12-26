@@ -126,4 +126,49 @@ class ShiprocketProviderTest {
         assertTrue(result is FetchResult.Updated)
         assertEquals(ShipmentStage.RETURNED_TO_SENDER, (result as FetchResult.Updated).snapshot.stage)
     }
+
+    @Test
+    fun `public page provider extracts server-rendered apidata for bare delhivery awb`() = runTest {
+        val html = """
+            <html><head></head><body>
+              <script>
+                var apidata = {
+                  "meta": {"title": "Corridor Seven Coffee Roasters - Order Tracking - By Shiprocket"},
+                  "tracking_data": {
+                    "track_status": 1,
+                    "shipment_status": 6,
+                    "etd": "2026-12-28 10:47:40",
+                    "shipment_track": [{
+                      "awb_code": "1091414416994",
+                      "current_status": "Shipped",
+                      "origin": "Nagpur",
+                      "destination": "Amravati",
+                      "edd": "2026-12-30 23:59:59",
+                      "courier_name": "Delhivery Air"
+                    }],
+                    "shipment_track_activities": [{
+                      "date": "2026-12-26 18:37:21",
+                      "status": "X-PIOM",
+                      "sr-status-label": "SHIPPED",
+                      "activity": "In Transit - Shipment Recieved at Origin Center",
+                      "location": "Nagpur_KhadgaonRd_D (Maharashtra)"
+                    }]
+                  }
+                };
+              </script>
+            </body></html>
+        """.trimIndent()
+        val provider = ShiprocketPublicPageProvider(HttpClient(MockEngine { respond(html, HttpStatusCode.OK) }))
+        val req = FetchRequest(ParcelId("p3"), CourierId("delhivery"), null, "1091414416994")
+        assertTrue(provider.canHandle(req))
+        val result = provider.fetch(req)
+        assertTrue(result is FetchResult.Updated)
+        val snap = (result as FetchResult.Updated).snapshot
+        assertEquals(ShipmentStage.IN_TRANSIT, snap.stage)
+        assertEquals(LocalDate(2026, 12, 28), snap.carrierExpectedDate)
+        assertEquals("Nagpur", snap.origin?.label)
+        assertEquals("Amravati", snap.destination?.label)
+        assertEquals("Corridor Seven Coffee Roasters", snap.suggestedTitle)
+        assertEquals(1, snap.events.size)
+    }
 }

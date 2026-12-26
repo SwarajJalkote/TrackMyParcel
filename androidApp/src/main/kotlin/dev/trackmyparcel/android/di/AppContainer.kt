@@ -20,6 +20,7 @@ import dev.trackmyparcel.core.provider.DelhiveryProvider
 import dev.trackmyparcel.core.provider.ManualOnlyProvider
 import dev.trackmyparcel.core.provider.ProviderRegistry
 import dev.trackmyparcel.core.provider.ShiprocketProvider
+import dev.trackmyparcel.core.provider.ShiprocketPublicPageProvider
 import dev.trackmyparcel.core.provider.StructuredPageProvider
 import dev.trackmyparcel.core.provider.UpsProvider
 import dev.trackmyparcel.core.provider.UspsProvider
@@ -71,6 +72,7 @@ class AppContainer(context: Context) {
                 httpClient = httpClient,
                 credentialsProvider = { settingsStore.getApiKey(BlueDartProvider.PROVIDER_ID) }
             ),
+            ShiprocketPublicPageProvider(httpClient),
             StructuredPageProvider(httpClient),
             ManualOnlyProvider()
         )

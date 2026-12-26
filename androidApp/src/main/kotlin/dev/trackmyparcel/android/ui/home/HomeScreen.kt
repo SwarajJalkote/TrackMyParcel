@@ -695,6 +695,11 @@ private fun GradientParcelCard(
                         }
                     }
                     parcel.currentLocation != null -> {
+                        val shortHub = parcel.currentLocation!!.label
+                            .substringBefore(',')
+                            .substringBefore('_')
+                            .substringBefore('(')
+                            .trim()
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -702,11 +707,12 @@ private fun GradientParcelCard(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "In ${parcel.currentLocation!!.label.substringBefore(',')}",
+                                text = "In $shortHub",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = style.pillTextColor,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

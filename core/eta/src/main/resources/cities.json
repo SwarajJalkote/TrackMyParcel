@@ -11,6 +11,7 @@
   {"name": "Surat", "aliases": [], "country": "IN", "region": "GJ", "lat": 21.1702, "lon": 72.8311},
   {"name": "Lucknow", "aliases": [], "country": "IN", "region": "UP", "lat": 26.8467, "lon": 80.9462},
   {"name": "Nagpur", "aliases": [], "country": "IN", "region": "MH", "lat": 21.1458, "lon": 79.0882},
+  {"name": "Amravati", "aliases": ["amraoti"], "country": "IN", "region": "MH", "lat": 20.9374, "lon": 77.7796},
   {"name": "Indore", "aliases": [], "country": "IN", "region": "MP", "lat": 22.7196, "lon": 75.8577},
   {"name": "Kochi", "aliases": ["cochin", "ernakulam"], "country": "IN", "region": "KL", "lat": 9.9312, "lon": 76.2673},
   {"name": "Coimbatore", "aliases": [], "country": "IN", "region": "TN", "lat": 11.0168, "lon": 76.9558},
