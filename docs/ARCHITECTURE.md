@@ -721,6 +721,16 @@ flowchart LR
 - **Smooth Motion (`AppMotion` single owner):** horizontal slide+fade `NavHost` transitions, swipeable `HorizontalPager` synced with the 3-tab `TabRow`, `Modifier.animateItem()` on parcel lists, `animateFloatAsState` spring glide + `animateColorAsState` on `ParcelRouteFlowBar`, `AnimatedVisibility` on search/forms/progress bars, `animateContentSize()` on ETA summary card, and `android:enableOnBackInvokedCallback="true"` for Android 13+/14+ predictive back gestures.
 - Respect font scaling (`sp` everywhere, contrast ratios ≥ 4.5:1, TalkBack content descriptions on icon buttons & route flow bars).
 
+#### Material UI Capabilities Across Android Versions (Complexity Reference)
+
+| Capability | Supported Android Versions | How It Works | Complexity |
+|---|---|---|---|
+| **Material 3 UI, Dark Mode, Typography, Shapes & Smooth Motion** | **All** (Android 10 through 16+) | Ships inside `androidx.compose.material3` — **not** tied to the OS version. | **Low** (implemented) |
+| **Material You Dynamic Color** (matches user's wallpaper) | **Android 12+ (API 31+)** | Uses OS `dynamicLightColorScheme()` / `dynamicDarkColorScheme()`. Android 10–11 has no wallpaper palette API, so it falls back cleanly to our curated M3 Light/Dark palette. | **Low** (implemented) |
+| **Predictive Back Gesture Animations** | **Android 13+/14+** | Opt-in manifest flag (`android:enableOnBackInvokedCallback="true"`). Older versions fall back to standard back transitions. | **Trivial** (implemented) |
+| **Material 3 Expressive** (bouncier spring physics / expressive shapes) | **All** (via library update) | Ships in newer `material3` library versions rather than OS versions. Worth adopting once stable if bolder aesthetics are desired. | **Low–Medium** (future) |
+| *Mimicking older Material 2 styling on Android 10/11* | Android 10–11 | Not recommended — doubles UI maintenance for an older look. Modern M3 + fallback palette is cleaner everywhere. | High (intentionally avoided) |
+
 ---
 
 ## 10. Error Handling, Edge Cases & Testing Plan
