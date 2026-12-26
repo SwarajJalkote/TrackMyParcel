@@ -336,14 +336,25 @@ sealed interface EtaReason {
 }
 
 @Serializable
+data class RouteProgress(
+    val originLabel: String? = null,
+    val currentLabel: String? = null,
+    val destinationLabel: String? = null,
+    val fraction: Float = 0f,
+    val distanceRemainingKm: Int? = null,
+    val isDistanceBased: Boolean = false
+)
+
+@Serializable
 data class EtaAssessment(
     val expectedDate: LocalDate?,
     val earliestDate: LocalDate?,
     val latestDate: LocalDate?,
     val timingStatus: TimingStatus,
-    val deltaDaysFromCarrier: IntRange?,   // e.g., -1..+1 relative to carrier ETA
+    val deltaDaysFromCarrier: DayRange?,   // e.g., -1..+1 relative to carrier ETA
     val confidence: EtaConfidence,
-    val reasons: List<EtaReason>
+    val reasons: List<EtaReason>,
+    val routeProgress: RouteProgress = RouteProgress()
 )
 
 @Serializable
@@ -484,11 +495,13 @@ class EtaEstimator(private val geoCatalog: GeoCatalog) {
         stage: ShipmentStage,
         carrierExpectedDate: LocalDate?,
         userExpectedDateOverride: LocalDate?,
+        actualDeliveredDate: LocalDate?,
         currentLocation: GeoPlace?,
         destination: GeoPlace?,
         events: List<TrackingEvent>,
         now: Instant,
-        timeZone: TimeZone
+        timeZone: TimeZone,
+        origin: GeoPlace? = null
     ): EtaAssessment
 }
 ```
@@ -508,6 +521,10 @@ class EtaEstimator(private val geoCatalog: GeoCatalog) {
    - `stage == EXCEPTION` or `DELIVERY_ATTEMPT_FAILED` or `CUSTOMS_HOLD` → `timingStatus = LIKELY_LATE` (or `DELAYED` if overdue).
    - `today > baseExpectedDate` and not delivered → `timingStatus = DELAYED`, reason `PassedExpectedDate`.
 7. **Weekend buffer**: if computed transit spans Sunday (or regional non-delivery day), widen `latestDate` by +1 day with `WeekendBuffer`.
+8. **Route progress (`RouteProgress`)**: single owner for the source → current → destination flow bar (defaulting `origin` to the earliest event's location when carrier origin is absent, and shortening labels to the city name):
+   - **Terminal:** `DELIVERED` → `1.0` (`distanceRemainingKm = 0`); `CANCELLED` / `RETURNED_TO_SENDER` → `0.0`.
+   - **Distance-based:** when `origin`, `currentLocation`, and `destination` resolve in `GeoCatalog` and `totalKm > 20`, `fraction = ((totalKm - remainingKm) / totalKm).coerceIn(0.12f, 0.92f)`, `isDistanceBased = true`.
+   - **Stage-based fallback:** `AWAITING_UPDATE` `0.05`, `LABEL_CREATED` `0.14`, `IN_TRANSIT` `0.50`, `CUSTOMS_HOLD` `0.62`, `EXCEPTION` `0.68`, `DELIVERY_ATTEMPT_FAILED` `0.85`, `OUT_FOR_DELIVERY` `0.90`.
 
 ### 6.5 `:core:data` — SQLDelight Schema & Core Interfaces
 
@@ -676,7 +693,8 @@ flowchart LR
      - Title (or detected courier + short tracking ID) & courier chip.
      - Status badge: *Arriving Today* (accent), *Likely Early*, *On Track*, *Likely Late*, *Delayed*, *Out for Delivery*.
      - Expected date **bold** + secondary window line (e.g., `Est. Dec 29  (Dec 28 – Dec 31)`).
-     - Latest scan line: `Pune Hub · 3h ago`.
+     - **Route Flow Bar (`ParcelRouteFlowBar`):** horizontal source → current location → destination progress line (solid completed track, dashed remaining track, halo marker at live position, filled endpoint dot on delivery, `origin` / `current · ~km left` / `destination` labels, TalkBack semantics). Reads precomputed `parcel.eta.routeProgress` directly (no progress math in UI).
+     - Latest scan line: `Updated 3h ago`.
      - Sync health chip only when actionable (e.g., *Manual tracking*, *Login required — open link*, *Offline*).
    - Empty states explain Share Sheet shortcut (*"Share any tracking link straight to TrackMyParcel"*).
 2. **Add / Edit Parcel Sheet**
@@ -684,7 +702,7 @@ flowchart LR
    - Optional fields collapsed under "Details": Title, Destination (city/pincode/country autocomplete from offline `GeoCatalog`), Expected Date override, Notes.
    - Clear capability banner if courier is `MANUAL_ONLY` (*"We'll keep this link handy and track your expected dates locally"*).
 3. **Parcel Detail Screen**
-   - Hero ETA summary card: `Expected Date`, `Early/Late range bar` (visual horizontal range from earliest → expected → latest), confidence pill (`High / Medium / Low`), and expandable **"Why this estimate?"** list generated from `EtaReason`.
+   - Hero ETA summary card: `Expected Date`, `Early/Late range bar` (visual horizontal range from earliest → expected → latest), confidence pill (`High / Medium / Low`), the shared **`ParcelRouteFlowBar`** (source → current → destination), and expandable **"Why this estimate?"** list generated from `EtaReason`.
    - Primary actions: **Refresh**, **Open Tracking Link**, **Mark Delivered**, **Cancel / Return** (or Restore if mistakenly moved).
    - Vertical tracking event timeline (newest first) with relative + absolute timestamps and locations.
    - Footer metadata: last fetched timestamp, canonical link (copyable), delete action.
