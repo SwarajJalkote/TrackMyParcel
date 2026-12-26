@@ -1,17 +1,18 @@
 package dev.trackmyparcel.android.ui.detail
 
 import android.provider.Settings
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,38 +30,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +72,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +87,16 @@ import dev.trackmyparcel.core.model.SyncError
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private enum class StepState { COMPLETED, ACTIVE, UPCOMING }
+
+private data class JourneyStep(
+    val title: String,
+    val subtitle: String,
+    val state: StepState,
+    val icon: ImageVector
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ParcelDetailScreen(
     parcel: Parcel,
@@ -102,6 +111,7 @@ fun ParcelDetailScreen(
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val reduceMotion = remember {
         runCatching {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -109,23 +119,29 @@ fun ParcelDetailScreen(
     }
 
     val style = parcelCardStyle(parcel)
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    val scope = rememberCoroutineScope()
-    var showEditDialog by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    var showConfirmSheet by remember { mutableStateOf(false) }
+    var pendingRemoval by remember { mutableStateOf(false) }
 
-    // `.rise` entrance animations matching HTML (hero 0ms, journey 150ms)
+    // Commit real delete only when user leaves the screen without tapping Undo.
+    DisposableEffect(Unit) {
+        onDispose {
+            if (pendingRemoval) onDelete()
+        }
+    }
+
+    // Staggered `.rise` entrances matching HTML (0ms, 80ms, 140ms, 200ms)
     val heroRise = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val idRise = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val resolveRise = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val timelineRise = remember { Animatable(if (reduceMotion) 1f else 0f) }
     LaunchedEffect(parcel.id.value) {
         if (!reduceMotion) {
-            launch {
-                heroRise.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow))
-            }
-            launch {
-                delay(150L)
-                timelineRise.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow))
-            }
+            val spec = spring<Float>(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)
+            launch { heroRise.animateTo(1f, spec) }
+            launch { delay(80L); idRise.animateTo(1f, spec) }
+            launch { delay(140L); resolveRise.animateTo(1f, spec) }
+            launch { delay(200L); timelineRise.animateTo(1f, spec) }
         }
     }
 
@@ -143,6 +159,11 @@ fun ParcelDetailScreen(
         expected != null -> "Arriving"
         else -> "Status"
     }
+    val windowText = Formatters.formatWindow(parcel.eta.earliestDate, parcel.eta.latestDate)
+    val lastError = parcel.sync.lastError
+    val showResolveCard = !parcel.stage.isTerminal && lastError != null
+
+    val steps = remember(parcel) { buildJourneySteps(parcel, windowText) }
 
     Column(
         modifier = Modifier
@@ -150,13 +171,9 @@ fun ParcelDetailScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
     ) {
-        // Header matching HTML
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        // Header matching HTML: Back | Live tracking | Share + Trash
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 14.dp)
@@ -164,513 +181,621 @@ fun ParcelDetailScreen(
             GlassCircleIconButton(
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "Back",
-                onClick = onBack
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.CenterStart)
             )
             Text(
                 text = "Live tracking",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.align(Alignment.Center)
             )
-            GlassCircleIconButton(
-                icon = Icons.Rounded.Share,
-                contentDescription = "Share tracking link",
-                onClick = { onShare("${parcel.title}\n${parcel.trackingUrl}") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.align(Alignment.CenterEnd)
+            ) {
+                GlassCircleIconButton(
+                    icon = Icons.Rounded.Share,
+                    contentDescription = "Share tracking link",
+                    onClick = { onShare("${parcel.title}\n${parcel.trackingUrl}") }
+                )
+                if (!pendingRemoval) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+                            .clickable { showConfirmSheet = true }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Remove parcel",
+                            tint = Color(0xFFFDA4AF),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = pendingRemoval, enter = fadeIn(), exit = fadeOut()) {
+            RemovedUndoState(
+                title = parcel.title,
+                onUndo = { pendingRemoval = false }
             )
         }
 
-        // Hero Gradient Card (30dp radius, same horizontal flowing route bar as Home card)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .graphicsLayer {
-                    alpha = heroRise.value.coerceIn(0f, 1f)
-                    translationY = (1f - heroRise.value) * 30.dp.toPx()
+        AnimatedVisibility(visible = !pendingRemoval, enter = fadeIn(), exit = fadeOut()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp)
+            ) {
+                // 1. Hero gradient card (`rounded-[24px]`)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            alpha = heroRise.value.coerceIn(0f, 1f)
+                            translationY = (1f - heroRise.value) * 30.dp.toPx()
+                        }
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(style.brush)
+                        .border(1.dp, AppPalette.CardBorderSubtle, RoundedCornerShape(24.dp))
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = subEtaLabel,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = Color.White.copy(alpha = 0.75f)
+                        )
+                        Text(
+                            text = bigEtaText,
+                            style = MaterialTheme.typography.displaySmall.copy(fontSize = 36.sp, lineHeight = 42.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        if (!parcel.stage.isTerminal && windowText != null) {
+                            Text(
+                                text = "Expected $windowText",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                color = Color.White.copy(alpha = 0.75f)
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = parcel.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "via $courierLabel",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = Color.White.copy(alpha = 0.7f)
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        CardTruckRouteBar(
+                            route = parcel.eta.routeProgress,
+                            stage = parcel.stage,
+                            isDarkGlass = style.isDarkGlass,
+                            truckTint = style.accent,
+                            reduceMotion = reduceMotion
+                        )
+                    }
                 }
-                .clip(RoundedCornerShape(30.dp))
-                .background(style.brush)
-                .border(1.dp, AppPalette.CardBorderSubtle, RoundedCornerShape(30.dp))
-                .padding(20.dp)
+
+                // 2. Tracking ID glass card with Copy pill
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.07f),
+                    contentColor = Color.White,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .graphicsLayer {
+                            alpha = idRise.value.coerceIn(0f, 1f)
+                            translationY = (1f - idRise.value) * 30.dp.toPx()
+                        }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF6C7CFF).copy(alpha = 0.2f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCode2,
+                                contentDescription = null,
+                                tint = Color(0xFFAEB8FF),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tracking ID",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                color = Color.White.copy(alpha = 0.5f)
+                            )
+                            Text(
+                                text = parcel.trackingNumber ?: parcel.trackingUrl.removePrefix("https://"),
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, letterSpacing = 0.4.sp),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        val copyValue = parcel.trackingNumber ?: parcel.trackingUrl
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (copied) Color(0xFF34D399).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.1f))
+                                .clickable {
+                                    clipboard.setText(AnnotatedString(copyValue))
+                                    copied = true
+                                }
+                                .padding(horizontal = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = if (copied) Color(0xFF34D399) else Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (copied) "Copied" else "Copy",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (copied) Color(0xFF34D399) else Color.White
+                            )
+                        }
+                    }
+                }
+
+                // 3. Conditional Resolve warning card (ONLY when a fetch fails)
+                if (showResolveCard) {
+                    val errorCode = when (lastError) {
+                        is SyncError.HttpFailure -> "HTTP ${lastError.code}"
+                        SyncError.Offline -> "Offline"
+                        is SyncError.RateLimited -> "Rate limited"
+                        is SyncError.RequiresUserAuthOrCaptcha -> "Sign-in required"
+                        SyncError.NotFound -> "Not found"
+                        else -> "Sync error"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFFBBF24).copy(alpha = 0.1f),
+                        contentColor = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFFCD34D).copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .graphicsLayer {
+                                alpha = resolveRise.value.coerceIn(0f, 1f)
+                                translationY = (1f - resolveRise.value) * 30.dp.toPx()
+                            }
+                            .clickable(onClick = onFixTracking)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(AppPalette.WarningYellow)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = AppPalette.WarningText,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Couldn't auto-fetch",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Last fetch failed · $errorCode",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(AppPalette.WarningYellow)
+                                    .padding(horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    text = "Resolve",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = AppPalette.WarningText
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4. Full vertical Journey milestone card (`rounded-[24px]`)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.White.copy(alpha = 0.07f),
+                    contentColor = Color.White,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            alpha = timelineRise.value.coerceIn(0f, 1f)
+                            translationY = (1f - timelineRise.value) * 30.dp.toPx()
+                        }
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Journey",
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        steps.forEachIndexed { index, step ->
+                            JourneyStepRow(
+                                step = step,
+                                isLast = index == steps.lastIndex,
+                                reduceMotion = reduceMotion
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bottom-sheet remove confirmation matching HTML `#confirm`
+    if (showConfirmSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showConfirmSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            containerColor = Color(0xFF15161F),
+            dragHandle = null
         ) {
-            Column {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                    )
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 24.dp, bottom = 28.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF43F5E).copy(alpha = 0.2f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = Color(0xFFFDA4AF),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
                 Text(
-                    text = subEtaLabel,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = Color.White.copy(alpha = 0.75f)
-                )
-                Text(
-                    text = bigEtaText,
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 36.sp, lineHeight = 42.sp),
+                    text = "Remove this parcel?",
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White
                 )
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = parcel.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = listOfNotNull(courierLabel, parcel.trackingNumber?.let { "#$it" }).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = Color.White.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "Do you really want to stop tracking ${parcel.title}? This won't cancel your order.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 20.sp),
+                    color = Color.White.copy(alpha = 0.6f),
+                    textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(20.dp))
-                // Same horizontal flowing route bar as Home (truck anchored accurately at real progress)
-                CardTruckRouteBar(
-                    route = parcel.eta.routeProgress,
-                    stage = parcel.stage,
-                    isDarkGlass = style.isDarkGlass,
-                    truckTint = style.accent,
-                    reduceMotion = reduceMotion
-                )
-            }
-        }
-
-        // Glass Fetch Error Bar (matches HTML)
-        val lastError = parcel.sync.lastError
-        if (!parcel.stage.isTerminal && lastError != null) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.07f))
-                    .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
-                    .clickable(onClick = onFixTracking)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Warning,
-                    contentDescription = null,
-                    tint = Color(0xFFFDE68A),
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                val shortErr = when (lastError) {
-                    is SyncError.HttpFailure -> "Couldn't auto-fetch (HTTP ${lastError.code})"
-                    SyncError.Offline -> "Offline — showing saved data"
-                    is SyncError.RateLimited -> "Rate limited"
-                    else -> "Couldn't auto-fetch"
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFFF43F5E))
+                        .clickable {
+                            showConfirmSheet = false
+                            pendingRemoval = true
+                        }
+                ) {
+                    Text(
+                        text = "Remove parcel",
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
-                Text(
-                    text = shortErr,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = Color(0xFFFDE68A),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (parcel.trackingUrl.startsWith("https://")) {
-                    Spacer(Modifier.width(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { onOpenUrl(parcel.trackingUrl) }
-                    ) {
-                        Text(
-                            text = "Open link",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.1f))
+                        .clickable { showConfirmSheet = false }
+                ) {
+                    Text(
+                        text = "Keep tracking",
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
                 }
             }
         }
+    }
+}
 
-        Spacer(Modifier.height(20.dp))
+private fun buildJourneySteps(parcel: Parcel, windowText: String?): List<JourneyStep> {
+    val origin = parcel.eta.routeProgress.originLabel ?: "Source"
+    val dest = parcel.eta.routeProgress.destinationLabel ?: "Destination"
+    val deliverySub = windowText?.let { "Expected $it" } ?: dest
 
-        // Carousel header ("Journey" / "Details" + animated pill/dot indicator)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-        ) {
-            Text(
-                text = if (pagerState.currentPage == 0) "Journey" else "Details",
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+    if (parcel.stage == ShipmentStage.DELIVERED) {
+        val realEvents = parcel.events.take(4).reversed().mapIndexed { idx, ev ->
+            JourneyStep(
+                title = ev.description,
+                subtitle = listOfNotNull(ev.location?.label, Formatters.formatRelativeTime(ev.occurredAt)).joinToString(" · "),
+                state = if (idx == parcel.events.take(4).lastIndex) StepState.COMPLETED else StepState.COMPLETED,
+                icon = Icons.Rounded.Check
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                repeat(2) { idx ->
-                    val selected = pagerState.currentPage == idx
-                    val width by animateDpAsState(if (selected) 20.dp else 6.dp, label = "carousel_dot")
-                    Box(
-                        modifier = Modifier
-                            .height(6.dp)
-                            .width(width)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (selected) Color.White else Color.White.copy(alpha = 0.3f)
-                            )
-                            .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
-                    )
-                }
-            }
         }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Peek Horizontal Pager (Journey + Details cards)
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(start = 20.dp, end = 48.dp),
-            pageSpacing = 12.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize()
-        ) { page ->
-            if (page == 0) {
-                JourneyCarouselCard(
-                    parcel = parcel,
-                    reduceMotion = reduceMotion,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = timelineRise.value.coerceIn(0f, 1f)
-                        translationY = (1f - timelineRise.value) * 30.dp.toPx()
-                    }
-                )
-            } else {
-                DetailsCarouselCard(
-                    parcel = parcel,
-                    courierLabel = courierLabel,
-                    onEdit = { showEditDialog = true },
-                    onRefresh = onRefresh,
-                    onMarkStage = onMarkStage,
-                    onDelete = { showDeleteConfirm = true }
-                )
-            }
-        }
-    }
-
-    if (showEditDialog) {
-        var title by remember { mutableStateOf(parcel.title) }
-        var dest by remember { mutableStateOf(parcel.destination?.label.orEmpty()) }
-        var etaOverride by remember { mutableStateOf(parcel.userExpectedDateOverride?.toString().orEmpty()) }
-        var notes by remember { mutableStateOf(parcel.notes.orEmpty()) }
-        AlertDialog(
-            onDismissRequest = { showEditDialog = false },
-            shape = RoundedCornerShape(26.dp),
-            title = { Text("Edit parcel", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                    OutlinedTextField(value = dest, onValueChange = { dest = it }, label = { Text("Destination city") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                    OutlinedTextField(value = etaOverride, onValueChange = { etaOverride = it }, label = { Text("Expected date (YYYY-MM-DD)") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, shape = RoundedCornerShape(14.dp))
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onUpdateUserFields(title, dest, etaOverride, notes)
-                        showEditDialog = false
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditDialog = false }) { Text("Cancel") }
-            }
+        return if (realEvents.isNotEmpty()) realEvents else listOf(
+            JourneyStep("Shipment picked up", origin, StepState.COMPLETED, Icons.Rounded.Check),
+            JourneyStep(
+                "Delivered",
+                parcel.actualDeliveredDate?.let { Formatters.formatDate(it) } ?: dest,
+                StepState.COMPLETED,
+                Icons.Rounded.Home
+            )
         )
     }
 
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            shape = RoundedCornerShape(26.dp),
-            title = { Text("Delete parcel?", fontWeight = FontWeight.Bold) },
-            text = { Text("This removes \"${parcel.title}\" and its local history from your device.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun JourneyCarouselCard(
-    parcel: Parcel,
-    reduceMotion: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = Color.White.copy(alpha = 0.07f),
-        contentColor = Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(16.dp)
-        ) {
-            if (parcel.events.isNotEmpty()) {
-                parcel.events.take(5).forEachIndexed { idx, ev ->
-                    JourneyRow(
-                        dotColor = if (idx == 0) Color(0xFF7C8CFF) else Color(0xFF34D399),
-                        isPing = idx == 0 && !parcel.stage.isTerminal && !reduceMotion,
-                        isHollow = false,
-                        title = ev.description,
-                        subtitle = listOfNotNull(
-                            ev.location?.label,
-                            Formatters.formatRelativeTime(ev.occurredAt)
-                        ).joinToString(" · ")
-                    )
-                }
-            } else {
-                JourneyRow(
-                    dotColor = Color(0xFF7C8CFF),
-                    isPing = !parcel.stage.isTerminal && !reduceMotion,
-                    isHollow = false,
-                    title = parcel.stage.displayLabel,
-                    subtitle = "Courier hasn't sent a new scan"
+    if (parcel.events.isNotEmpty()) {
+        // Show real chronological history (latest active) + upcoming milestones truthfully.
+        val recent = parcel.events.take(4).reversed()
+        val list = mutableListOf<JourneyStep>()
+        recent.forEachIndexed { idx, ev ->
+            val isLatest = idx == recent.lastIndex
+            list.add(
+                JourneyStep(
+                    title = ev.description,
+                    subtitle = listOfNotNull(
+                        ev.location?.label,
+                        Formatters.formatRelativeTime(ev.occurredAt)
+                    ).joinToString(" · "),
+                    state = if (isLatest) StepState.ACTIVE else StepState.COMPLETED,
+                    icon = if (isLatest) Icons.Rounded.LocalShipping else Icons.Rounded.Check
                 )
-                JourneyRow(
-                    dotColor = Color(0xFF34D399),
-                    isPing = false,
-                    isHollow = false,
-                    title = "Shipment registered",
-                    subtitle = parcel.eta.routeProgress.originLabel ?: "Source"
-                )
-            }
-            if (!parcel.stage.isTerminal) {
-                val window = Formatters.formatWindow(parcel.eta.earliestDate, parcel.eta.latestDate)
-                val dest = parcel.eta.routeProgress.destinationLabel ?: "Destination"
-                JourneyRow(
-                    dotColor = Color.White,
-                    isPing = false,
-                    isHollow = true,
-                    dimmed = true,
-                    title = "Delivery",
-                    subtitle = listOfNotNull(dest, window).joinToString(" · ")
-                )
-            }
+            )
         }
+        if (parcel.stage != ShipmentStage.OUT_FOR_DELIVERY && !parcel.stage.isTerminal) {
+            list.add(JourneyStep("Out for delivery", dest, StepState.UPCOMING, Icons.AutoMirrored.Rounded.DirectionsBike))
+        }
+        if (!parcel.stage.isTerminal) {
+            list.add(JourneyStep("Delivered", deliverySub, StepState.UPCOMING, Icons.Rounded.Home))
+        }
+        return list
     }
+
+    // Fallback clean 4-step milestone stepper when no carrier scans exist yet.
+    return listOf(
+        JourneyStep("Shipment picked up", origin, StepState.COMPLETED, Icons.Rounded.Check),
+        JourneyStep("In transit · awaiting update", "Courier hasn't sent a new scan", StepState.ACTIVE, Icons.Rounded.LocalShipping),
+        JourneyStep("Out for delivery", dest, StepState.UPCOMING, Icons.AutoMirrored.Rounded.DirectionsBike),
+        JourneyStep("Delivered", deliverySub, StepState.UPCOMING, Icons.Rounded.Home)
+    )
 }
 
 @Composable
-private fun JourneyRow(
-    dotColor: Color,
-    isPing: Boolean,
-    isHollow: Boolean,
-    title: String,
-    subtitle: String,
-    dimmed: Boolean = false
+private fun JourneyStepRow(
+    step: JourneyStep,
+    isLast: Boolean,
+    reduceMotion: Boolean
 ) {
+    val isPing = step.state == StepState.ACTIVE && !reduceMotion
     val pingScale by if (isPing) {
-        rememberInfiniteTransition(label = "journey_ping").animateFloat(
+        rememberInfiniteTransition(label = "step_ping").animateFloat(
             initialValue = 1f,
-            targetValue = 2.1f,
+            targetValue = 1.75f,
             animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Restart),
-            label = "ping_scale"
+            label = "step_ping_scale"
         )
     } else remember { mutableFloatStateOf(1f) }
-
     val pingAlpha by if (isPing) {
-        rememberInfiniteTransition(label = "journey_ping_alpha").animateFloat(
-            initialValue = 0.7f,
+        rememberInfiniteTransition(label = "step_ping_a").animateFloat(
+            initialValue = 0.65f,
             targetValue = 0f,
             animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Restart),
-            label = "ping_alpha"
+            label = "step_ping_alpha"
         )
     } else remember { mutableFloatStateOf(0f) }
 
+    val lineColor = if (step.state == StepState.COMPLETED) {
+        Color(0xFF34D399).copy(alpha = 0.6f)
+    } else {
+        Color.White.copy(alpha = 0.1f)
+    }
+
     Row(
         verticalAlignment = Alignment.Top,
-        modifier = Modifier.alpha(if (dimmed) 0.5f else 1f)
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (step.state == StepState.UPCOMING) 0.5f else 1f)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .size(12.dp)
-        ) {
-            if (isPing) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(28.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(28.dp)) {
+                if (isPing) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .graphicsLayer {
+                                scaleX = pingScale
+                                scaleY = pingScale
+                                alpha = pingAlpha
+                            }
+                            .clip(CircleShape)
+                            .background(Color(0xFF7C8CFF))
+                    )
+                }
+                when (step.state) {
+                    StepState.COMPLETED -> {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF34D399))
+                        ) {
+                            Icon(step.icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                    StepState.ACTIVE -> {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF6C7CFF))
+                        ) {
+                            Icon(step.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                    StepState.UPCOMING -> {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .border(2.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        ) {
+                            Icon(step.icon, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+            }
+            if (!isLast) {
                 Box(
                     modifier = Modifier
-                        .size(12.dp)
-                        .graphicsLayer {
-                            scaleX = pingScale
-                            scaleY = pingScale
-                            alpha = pingAlpha
-                        }
-                        .clip(CircleShape)
-                        .background(dotColor)
+                        .width(2.dp)
+                        .height(34.dp)
+                        .background(lineColor)
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .then(
-                        if (isHollow) {
-                            Modifier.border(2.dp, dotColor, CircleShape)
-                        } else {
-                            Modifier.clip(CircleShape).background(dotColor)
-                        }
-                    )
-            )
         }
         Spacer(Modifier.width(12.dp))
-        Column {
+        Column(modifier = Modifier.padding(bottom = if (isLast) 0.dp else 12.dp)) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                text = step.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White
             )
             Text(
-                text = subtitle,
+                text = step.subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                color = Color.White.copy(alpha = if (dimmed) 0.9f else 0.5f)
+                color = Color.White.copy(alpha = if (step.state == StepState.UPCOMING) 0.9f else 0.5f)
             )
         }
     }
 }
 
 @Composable
-private fun DetailsCarouselCard(
-    parcel: Parcel,
-    courierLabel: String,
-    onEdit: () -> Unit,
-    onRefresh: () -> Unit,
-    onMarkStage: (ShipmentStage) -> Unit,
-    onDelete: () -> Unit
+private fun RemovedUndoState(
+    title: String,
+    onUndo: () -> Unit
 ) {
-    val clipboard = LocalClipboardManager.current
-    var copied by remember { mutableStateOf(false) }
-
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = Color.White.copy(alpha = 0.07f),
-        contentColor = Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(top = 96.dp)
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp)
+        Icon(
+            imageVector = Icons.Rounded.Inventory2,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.4f),
+            modifier = Modifier.size(40.dp)
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Parcel removed",
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+            fontWeight = FontWeight.Bold,
+            color = Color.White
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "$title is no longer tracked.",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            color = Color.White.copy(alpha = 0.5f),
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .height(44.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(999.dp))
+                .clickable(onClick = onUndo)
+                .padding(horizontal = 26.dp)
         ) {
             Text(
-                text = "Details",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                fontWeight = FontWeight.Bold
+                text = "Undo",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White
             )
-            DetailKeyValue("Courier", courierLabel)
-            DetailKeyValue("Tracking ID", parcel.trackingNumber ?: "—")
-            DetailKeyValue("Destination", parcel.destination?.label ?: "Not set")
-            parcel.eta.reasons.firstOrNull()?.let {
-                DetailKeyValue("Estimate", Formatters.describeReason(it))
-            }
-
-            // Full-width "Copy tracking ID" pill button matching HTML
-            val copyText = parcel.trackingNumber ?: parcel.trackingUrl
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.White.copy(alpha = 0.1f))
-                    .clickable {
-                        clipboard.setText(AnnotatedString(copyText))
-                        copied = true
-                    }
-                    .padding(vertical = 10.dp)
-            ) {
-                Text(
-                    text = if (copied) "Copied" else "Copy tracking ID",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (copied) Color(0xFF34D399) else Color.White
-                )
-            }
-
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                ActionMiniChip(Icons.Rounded.Edit, "Edit", onEdit, Modifier.weight(1f))
-                ActionMiniChip(Icons.Rounded.Refresh, "Refresh", onRefresh, Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                if (!parcel.stage.isTerminal) {
-                    ActionMiniChip(Icons.Rounded.CheckCircle, "Delivered", { onMarkStage(ShipmentStage.DELIVERED) }, Modifier.weight(1f))
-                } else {
-                    ActionMiniChip(Icons.Rounded.Refresh, "Reopen", { onMarkStage(ShipmentStage.IN_TRANSIT) }, Modifier.weight(1f))
-                }
-                ActionMiniChip(Icons.Rounded.Delete, "Delete", onDelete, Modifier.weight(1f), tint = Color(0xFFFF8A80))
-            }
         }
-    }
-}
-
-@Composable
-private fun DetailKeyValue(key: String, value: String) {
-    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = key,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-            color = Color.White.copy(alpha = 0.5f)
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-            color = Color.White,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun ActionMiniChip(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    tint: Color = Color.White
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 8.dp)
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = tint)
     }
 }
