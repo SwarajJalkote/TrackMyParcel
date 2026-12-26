@@ -183,6 +183,7 @@ class SqlDelightParcelRepository(
         queries.insertParcel(
             id = id.value,
             title = draft.title.trim().ifEmpty { "Parcel" },
+            store_name = null,
             tracking_url = draft.trackingUrl.trim(),
             canonical_url = draft.canonicalUrl,
             courier_id = draft.courierId.value,
@@ -273,6 +274,7 @@ class SqlDelightParcelRepository(
                 db.transaction {
                     queries.updateAfterSyncSuccess(
                         title = upgradedTitle,
+                        storeName = snap.storeName?.trim()?.ifEmpty { null },
                         stage = snap.stage.name,
                         capability = capability.name,
                         originJson = snap.origin?.let { json.encodeToString(it) },
@@ -385,6 +387,7 @@ class SqlDelightParcelRepository(
                 queries.insertParcel(
                     id = parcel.id.value,
                     title = parcel.title,
+                    store_name = parcel.storeName,
                     tracking_url = parcel.trackingUrl,
                     canonical_url = parcel.canonicalUrl,
                     courier_id = parcel.courierId.value,
@@ -488,6 +491,7 @@ class SqlDelightParcelRepository(
         return Parcel(
             id = ParcelId(id),
             title = title,
+            storeName = store_name,
             trackingUrl = tracking_url,
             canonicalUrl = canonical_url,
             courierId = CourierId(courier_id),

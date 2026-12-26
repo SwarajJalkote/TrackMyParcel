@@ -180,6 +180,7 @@ data class SyncMetadata(
 data class Parcel(
     val id: ParcelId,
     val title: String,
+    val storeName: String? = null,
     val trackingUrl: String,
     val canonicalUrl: String?,
     val courierId: CourierId,

@@ -253,7 +253,8 @@ internal fun mapShiprocketTrackingData(
             origin = origin,
             destination = destination,
             actualDeliveredDate = actualDeliveredDate,
-            suggestedTitle = brandTitle ?: summary?.courierName?.takeIf { it.isNotBlank() }?.let { "$it • ${awb.takeLast(6)}" }
+            suggestedTitle = brandTitle ?: summary?.courierName?.takeIf { it.isNotBlank() }?.let { "$it • ${awb.takeLast(6)}" },
+            storeName = brandTitle
         )
     )
 }

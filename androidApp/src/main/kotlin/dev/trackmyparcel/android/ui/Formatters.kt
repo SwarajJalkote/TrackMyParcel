@@ -22,7 +22,7 @@ object Formatters {
             0 -> "Today"
             1 -> "Tomorrow"
             -1 -> "Yesterday"
-            else -> "${monthNames[date.monthNumber - 1]} ${date.dayOfMonth}"
+            else -> "${date.dayOfMonth} ${monthNames[date.monthNumber - 1]}"
         }
     }
 

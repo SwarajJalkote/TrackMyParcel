@@ -262,26 +262,29 @@ fun ParcelDetailScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        if (!parcel.stage.isTerminal && windowText != null) {
-                            Text(
-                                text = "Expected $windowText",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                color = Color.White.copy(alpha = 0.75f)
-                            )
+                        Spacer(Modifier.height(6.dp))
+                        val headlineLine = buildString {
+                            append(parcel.title)
+                            val store = parcel.storeName?.trim()
+                            if (!store.isNullOrEmpty() && !store.equals(parcel.title.trim(), ignoreCase = true) &&
+                                !parcel.title.contains(store, ignoreCase = true)
+                            ) {
+                                append(" - ")
+                                append(store)
+                            }
                         }
-                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = parcel.title,
+                            text = headlineLine,
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "via $courierLabel",
+                            text = "Via $courierLabel",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = Color.White.copy(alpha = 0.7f)
+                            color = Color.White.copy(alpha = 0.72f)
                         )
                         Spacer(Modifier.height(14.dp))
                         CardTruckRouteBar(
