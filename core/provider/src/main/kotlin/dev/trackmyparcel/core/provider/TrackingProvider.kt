@@ -21,6 +21,7 @@ data class FetchRequest(
 data class ProviderSnapshot(
     val stage: ShipmentStage,
     val events: List<TrackingEvent> = emptyList(),
+    val orderedDate: LocalDate? = null,
     val carrierExpectedDate: LocalDate? = null,
     val currentLocation: GeoPlace? = null,
     val origin: GeoPlace? = null,

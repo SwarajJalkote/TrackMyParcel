@@ -193,6 +193,7 @@ class SqlDelightParcelRepository(
             origin_json = null,
             current_location_json = null,
             destination_json = draft.destination?.let { json.encodeToString(it) },
+            ordered_date = null,
             carrier_expected_date = null,
             user_expected_date_override = draft.userExpectedDateOverride?.toString(),
             actual_delivered_date = null,
@@ -280,6 +281,7 @@ class SqlDelightParcelRepository(
                         originJson = snap.origin?.let { json.encodeToString(it) },
                         currentLocationJson = snap.currentLocation?.let { json.encodeToString(it) },
                         destinationJson = snap.destination?.let { json.encodeToString(it) },
+                        orderedDate = snap.orderedDate?.toString(),
                         carrierExpectedDate = snap.carrierExpectedDate?.toString(),
                         actualDeliveredDate = snap.actualDeliveredDate?.toString(),
                         etag = snap.etag,
@@ -397,6 +399,7 @@ class SqlDelightParcelRepository(
                     origin_json = parcel.origin?.let { json.encodeToString(it) },
                     current_location_json = parcel.currentLocation?.let { json.encodeToString(it) },
                     destination_json = parcel.destination?.let { json.encodeToString(it) },
+                    ordered_date = parcel.orderedDate?.toString(),
                     carrier_expected_date = parcel.carrierExpectedDate?.toString(),
                     user_expected_date_override = parcel.userExpectedDateOverride?.toString(),
                     actual_delivered_date = parcel.actualDeliveredDate?.toString(),
@@ -463,6 +466,7 @@ class SqlDelightParcelRepository(
         val origin = origin_json?.let { runCatching { json.decodeFromString<GeoPlace>(it) }.getOrNull() }
         val current = current_location_json?.let { runCatching { json.decodeFromString<GeoPlace>(it) }.getOrNull() }
         val destination = destination_json?.let { runCatching { json.decodeFromString<GeoPlace>(it) }.getOrNull() }
+        val orderedDate = ordered_date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val carrierDate = carrier_expected_date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val overrideDate = user_expected_date_override?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val deliveredDate = actual_delivered_date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -501,6 +505,7 @@ class SqlDelightParcelRepository(
             currentLocation = effectiveLocation,
             origin = origin,
             destination = destination,
+            orderedDate = orderedDate,
             carrierExpectedDate = carrierDate,
             userExpectedDateOverride = overrideDate,
             actualDeliveredDate = deliveredDate,

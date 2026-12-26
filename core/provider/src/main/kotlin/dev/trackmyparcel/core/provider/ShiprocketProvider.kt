@@ -68,7 +68,7 @@ class ShiprocketProvider(
         }
         val payload = runCatching { json.decodeFromString<ShiprocketTrackResponse>(body) }.getOrNull()
             ?: return FetchResult.Failed(SyncError.UnsupportedFormat)
-        return mapShiprocketTrackingData(request, awb, payload.trackingData, payload.meta?.title, payload.company?.name)
+        return mapShiprocketTrackingData(request, awb, payload.trackingData, payload.meta?.title, payload.company?.name, payload.order?.orderDate)
     }
 
     companion object {
@@ -137,7 +137,7 @@ class ShiprocketPublicPageProvider(
             ?: return FetchResult.Failed(SyncError.UnsupportedFormat)
         val payload = runCatching { json.decodeFromString<ShiprocketPublicApiData>(apiDataJson) }.getOrNull()
             ?: return FetchResult.Failed(SyncError.UnsupportedFormat)
-        return mapShiprocketTrackingData(request, awb, payload.trackingData, payload.meta?.title, payload.company?.name)
+        return mapShiprocketTrackingData(request, awb, payload.trackingData, payload.meta?.title, payload.company?.name, payload.order?.orderDate)
     }
 
     /** Brace-balanced extraction of a top-level JS object literal (handles escaped quotes cleanly). */
@@ -184,7 +184,8 @@ internal fun mapShiprocketTrackingData(
     awb: String,
     data: ShiprocketTrackingData?,
     metaTitle: String?,
-    companyName: String? = null
+    companyName: String? = null,
+    orderDate: String? = null
 ): FetchResult {
     if (data == null) return FetchResult.Failed(SyncError.NotFound)
     if (data.trackStatus == 0 && data.shipmentTrack.isEmpty() && data.shipmentTrackActivities.isEmpty()) {
@@ -226,6 +227,7 @@ internal fun mapShiprocketTrackingData(
         ?: events.lastOrNull { it.location != null }?.location
     val destination = summary?.destination?.trim()?.takeIf { it.isNotEmpty() }?.let { GeoPlace(it, "IN") }
     val currentLocation = events.firstOrNull { it.location != null }?.location
+    val orderedDate = parseShiprocketOrderDate(orderDate)
     val carrierExpectedDate = parseShiprocketDate(data.etd)
         ?: parseShiprocketDate(summary?.etd)
         ?: parseShiprocketDate(summary?.edd)
@@ -248,6 +250,7 @@ internal fun mapShiprocketTrackingData(
         ProviderSnapshot(
             stage = stage,
             events = events,
+            orderedDate = orderedDate,
             carrierExpectedDate = carrierExpectedDate,
             currentLocation = currentLocation,
             origin = origin,
@@ -275,6 +278,22 @@ private fun parseShiprocketDate(raw: String?): LocalDate? =
         runCatching { LocalDate.parse(it.take(10)) }.getOrNull()
     }
 
+private val monthNames = mapOf(
+    "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5, "jun" to 6,
+    "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12
+)
+
+/** Parses Shiprocket `order.order_date` values like `"25 Dec 2026"` or `"2026-12-25"`. */
+private fun parseShiprocketOrderDate(raw: String?): LocalDate? {
+    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    parseShiprocketDate(text)?.let { return it }
+    val match = Regex("""^(\d{1,2})\s+([A-Za-z]{3,})\.?,?\s+(\d{4})""").find(text) ?: return null
+    val day = match.groupValues[1].toIntOrNull() ?: return null
+    val month = monthNames[match.groupValues[2].lowercase().take(3)] ?: return null
+    val year = match.groupValues[3].toIntOrNull() ?: return null
+    return runCatching { LocalDate(year, month, day) }.getOrNull()
+}
+
 private fun parseShiprocketTimestamp(raw: String?): Instant? {
     val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     runCatching {
@@ -287,14 +306,21 @@ private fun parseShiprocketTimestamp(raw: String?): Instant? {
 internal data class ShiprocketTrackResponse(
     @SerialName("tracking_data") val trackingData: ShiprocketTrackingData? = null,
     val meta: ShiprocketMeta? = null,
-    val company: ShiprocketCompany? = null
+    val company: ShiprocketCompany? = null,
+    val order: ShiprocketOrder? = null
 )
 
 @Serializable
 internal data class ShiprocketPublicApiData(
     @SerialName("tracking_data") val trackingData: ShiprocketTrackingData? = null,
     val meta: ShiprocketMeta? = null,
-    val company: ShiprocketCompany? = null
+    val company: ShiprocketCompany? = null,
+    val order: ShiprocketOrder? = null
+)
+
+@Serializable
+internal data class ShiprocketOrder(
+    @SerialName("order_date") val orderDate: String? = null
 )
 
 @Serializable

@@ -11,6 +11,7 @@ CREATE TABLE parcels (
     origin_json TEXT,
     current_location_json TEXT,
     destination_json TEXT,
+    ordered_date TEXT,
     carrier_expected_date TEXT,
     user_expected_date_override TEXT,
     actual_delivered_date TEXT,
@@ -72,11 +73,11 @@ insertParcel:
 INSERT INTO parcels(
     id, title, store_name, tracking_url, canonical_url, courier_id, tracking_number,
     capability, stage, origin_json, current_location_json, destination_json,
-    carrier_expected_date, user_expected_date_override, actual_delivered_date,
+    ordered_date, carrier_expected_date, user_expected_date_override, actual_delivered_date,
     notes, etag, last_attempt_at, last_success_at, consecutive_failures,
     next_eligible_at, last_error_json, last_notified_today_date,
     last_notified_stage, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateUserFields:
 UPDATE parcels
@@ -103,6 +104,7 @@ SET title = COALESCE(:title, title),
     origin_json = COALESCE(:originJson, origin_json),
     current_location_json = COALESCE(:currentLocationJson, current_location_json),
     destination_json = COALESCE(:destinationJson, destination_json),
+    ordered_date = COALESCE(:orderedDate, ordered_date),
     carrier_expected_date = COALESCE(:carrierExpectedDate, carrier_expected_date),
     actual_delivered_date = COALESCE(:actualDeliveredDate, actual_delivered_date),
     etag = COALESCE(:etag, etag),

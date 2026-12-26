@@ -134,6 +134,8 @@ class ShiprocketProviderTest {
               <script>
                 var apidata = {
                   "meta": {"title": "Corridor Seven Coffee Roasters - Order Tracking - By Shiprocket"},
+                  "company": {"name": "Corridor Seven Coffee Roasters"},
+                  "order": {"order_date": "25 Dec 2026"},
                   "tracking_data": {
                     "track_status": 1,
                     "shipment_status": 6,
@@ -165,7 +167,9 @@ class ShiprocketProviderTest {
         assertTrue(result is FetchResult.Updated)
         val snap = (result as FetchResult.Updated).snapshot
         assertEquals(ShipmentStage.IN_TRANSIT, snap.stage)
+        assertEquals(LocalDate(2026, 12, 25), snap.orderedDate)
         assertEquals(LocalDate(2026, 12, 28), snap.carrierExpectedDate)
+        assertEquals("Corridor Seven Coffee Roasters", snap.storeName)
         assertEquals("Nagpur", snap.origin?.label)
         assertEquals("Amravati", snap.destination?.label)
         assertEquals("Corridor Seven Coffee Roasters", snap.suggestedTitle)

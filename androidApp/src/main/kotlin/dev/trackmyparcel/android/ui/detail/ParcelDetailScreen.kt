@@ -579,30 +579,39 @@ private fun buildJourneySteps(parcel: Parcel, windowText: String?): List<Journey
         else -> dest
     }
 
+    val orderedStep = parcel.orderedDate?.let {
+        JourneyStep("Order placed", Formatters.formatDate(it), StepState.COMPLETED, Icons.Rounded.Check)
+    }
+
     if (parcel.stage == ShipmentStage.DELIVERED) {
-        val realEvents = parcel.events.take(4).reversed().mapIndexed { idx, ev ->
+        val realEvents = parcel.events.take(4).reversed().map { ev ->
             JourneyStep(
                 title = ev.description,
                 subtitle = listOfNotNull(ev.location?.label, Formatters.formatRelativeTime(ev.occurredAt)).joinToString(" · "),
-                state = if (idx == parcel.events.take(4).lastIndex) StepState.COMPLETED else StepState.COMPLETED,
+                state = StepState.COMPLETED,
                 icon = Icons.Rounded.Check
             )
         }
-        return if (realEvents.isNotEmpty()) realEvents else listOf(
-            JourneyStep("Shipment picked up", origin, StepState.COMPLETED, Icons.Rounded.Check),
-            JourneyStep(
-                "Delivered",
-                parcel.actualDeliveredDate?.let { Formatters.formatDate(it) } ?: dest,
-                StepState.COMPLETED,
-                Icons.Rounded.Home
+        return if (realEvents.isNotEmpty()) {
+            listOfNotNull(orderedStep) + realEvents
+        } else {
+            listOfNotNull(orderedStep) + listOf(
+                JourneyStep("Shipment picked up", origin, StepState.COMPLETED, Icons.Rounded.Check),
+                JourneyStep(
+                    "Delivered",
+                    parcel.actualDeliveredDate?.let { Formatters.formatDate(it) } ?: dest,
+                    StepState.COMPLETED,
+                    Icons.Rounded.Home
+                )
             )
-        )
+        }
     }
 
     if (parcel.events.isNotEmpty()) {
         // Show real chronological history (latest active) + upcoming milestones truthfully.
         val recent = parcel.events.take(4).reversed()
         val list = mutableListOf<JourneyStep>()
+        orderedStep?.let { list.add(it) }
         recent.forEachIndexed { idx, ev ->
             val isLatest = idx == recent.lastIndex
             list.add(
@@ -627,7 +636,7 @@ private fun buildJourneySteps(parcel: Parcel, windowText: String?): List<Journey
     }
 
     // Fallback clean 4-step milestone stepper when no carrier scans exist yet.
-    return listOf(
+    return listOfNotNull(orderedStep) + listOf(
         JourneyStep("Shipment picked up", origin, StepState.COMPLETED, Icons.Rounded.Check),
         JourneyStep("In transit · awaiting update", "Courier hasn't sent a new scan", StepState.ACTIVE, Icons.Rounded.LocalShipping),
         JourneyStep("Out for delivery", dest, StepState.UPCOMING, Icons.AutoMirrored.Rounded.DirectionsBike),

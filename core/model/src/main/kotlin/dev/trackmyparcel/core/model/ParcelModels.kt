@@ -190,6 +190,7 @@ data class Parcel(
     val currentLocation: GeoPlace? = null,
     val origin: GeoPlace? = null,
     val destination: GeoPlace? = null,
+    val orderedDate: LocalDate? = null,
     val carrierExpectedDate: LocalDate? = null,
     val userExpectedDateOverride: LocalDate? = null,
     val actualDeliveredDate: LocalDate? = null,
