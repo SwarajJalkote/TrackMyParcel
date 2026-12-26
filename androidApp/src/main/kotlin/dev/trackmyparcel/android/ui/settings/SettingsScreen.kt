@@ -1,5 +1,10 @@
 package dev.trackmyparcel.android.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +58,12 @@ fun SettingsScreen(
     onClearAll: () -> Unit,
     onBack: () -> Unit
 ) {
+    var showApiKeys by remember { mutableStateOf(false) }
     var shiprocketToken by remember { mutableStateOf(getApiKey("shiprocket")) }
+    var delhiveryToken by remember { mutableStateOf(getApiKey("delhivery")) }
+    var upsToken by remember { mutableStateOf(getApiKey("ups")) }
+    var uspsToken by remember { mutableStateOf(getApiKey("usps")) }
+    var blueDartCreds by remember { mutableStateOf(getApiKey("bluedart")) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -154,21 +164,37 @@ fun SettingsScreen(
             }
 
             HorizontalDivider()
-            Text("Optional BYOK API token", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Optional courier API keys (BYOK)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "Stored encrypted on-device with Android Keystore. Shiprocket's official tracking API requires a Bearer token; leave empty to use manual tracking or open links in your browser.",
+                "Stored encrypted on-device with Android Keystore. Leave empty to use public structured pages or manual tracking. India Post does not provide a public self-service API.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedTextField(
-                value = shiprocketToken,
-                onValueChange = { shiprocketToken = it },
-                label = { Text("Shiprocket Bearer token") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedButton(onClick = { onSaveApiKey("shiprocket", shiprocketToken) }) {
-                Text("Save Shiprocket token")
+            TextButton(onClick = { showApiKeys = !showApiKeys }) {
+                Text(if (showApiKeys) "Hide API key fields" else "Configure courier API tokens (5)")
+            }
+            AnimatedVisibility(
+                visible = showApiKeys,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CourierKeyField("Shiprocket Bearer token", shiprocketToken, { shiprocketToken = it }) {
+                        onSaveApiKey("shiprocket", shiprocketToken)
+                    }
+                    CourierKeyField("Delhivery API Token", delhiveryToken, { delhiveryToken = it }) {
+                        onSaveApiKey("delhivery", delhiveryToken)
+                    }
+                    CourierKeyField("UPS OAuth Bearer token", upsToken, { upsToken = it }) {
+                        onSaveApiKey("ups", upsToken)
+                    }
+                    CourierKeyField("USPS v3 OAuth Bearer token", uspsToken, { uspsToken = it }) {
+                        onSaveApiKey("usps", uspsToken)
+                    }
+                    CourierKeyField("Blue Dart (jwt|loginId|licenceKey)", blueDartCreds, { blueDartCreds = it }) {
+                        onSaveApiKey("bluedart", blueDartCreds)
+                    }
+                }
             }
 
             HorizontalDivider()
@@ -206,5 +232,26 @@ fun SettingsScreen(
                 TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun CourierKeyField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSave: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(onClick = onSave) {
+            Text("Save")
+        }
     }
 }

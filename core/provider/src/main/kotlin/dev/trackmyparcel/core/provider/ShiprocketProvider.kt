@@ -62,25 +62,8 @@ class ShiprocketProvider(
             return FetchResult.Failed(SyncError.Unknown(e.message ?: "Network request failed"))
         }
 
-        when (response.status) {
-            HttpStatusCode.NotFound -> return FetchResult.Failed(SyncError.NotFound)
-            HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden -> {
-                return FetchResult.Failed(
-                    SyncError.RequiresUserAuthOrCaptcha(
-                        request.canonicalUrl ?: "https://shiprocket.co/tracking/$awb"
-                    )
-                )
-            }
-            HttpStatusCode.TooManyRequests -> {
-                val retryAfter = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()
-                return FetchResult.Failed(SyncError.RateLimited(retryAfter))
-            }
-            else -> if (response.status.value !in 200..299) {
-                return FetchResult.Failed(
-                    SyncError.HttpFailure(response.status.value, response.status.description)
-                )
-            }
-        }
+        mapHttpFailure(response, request.canonicalUrl ?: "https://shiprocket.co/tracking/$awb")
+            ?.let { return it }
 
         val body = runCatching { response.bodyAsText() }.getOrElse {
             return FetchResult.Failed(SyncError.Unknown(it.message ?: "Unable to read response"))

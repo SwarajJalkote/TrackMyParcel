@@ -14,10 +14,14 @@ import dev.trackmyparcel.core.eta.GeoCatalog
 import dev.trackmyparcel.core.eta.OfflineGeoCatalog
 import dev.trackmyparcel.core.parser.DefaultTrackingLinkParser
 import dev.trackmyparcel.core.parser.TrackingLinkParser
+import dev.trackmyparcel.core.provider.BlueDartProvider
+import dev.trackmyparcel.core.provider.DelhiveryProvider
 import dev.trackmyparcel.core.provider.ManualOnlyProvider
 import dev.trackmyparcel.core.provider.ProviderRegistry
 import dev.trackmyparcel.core.provider.ShiprocketProvider
 import dev.trackmyparcel.core.provider.StructuredPageProvider
+import dev.trackmyparcel.core.provider.UpsProvider
+import dev.trackmyparcel.core.provider.UspsProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.HttpTimeout
@@ -47,6 +51,22 @@ class AppContainer(context: Context) {
             ShiprocketProvider(
                 httpClient = httpClient,
                 tokenProvider = { settingsStore.getApiKey(ShiprocketProvider.PROVIDER_ID) }
+            ),
+            DelhiveryProvider(
+                httpClient = httpClient,
+                tokenProvider = { settingsStore.getApiKey(DelhiveryProvider.PROVIDER_ID) }
+            ),
+            UpsProvider(
+                httpClient = httpClient,
+                tokenProvider = { settingsStore.getApiKey(UpsProvider.PROVIDER_ID) }
+            ),
+            UspsProvider(
+                httpClient = httpClient,
+                tokenProvider = { settingsStore.getApiKey(UspsProvider.PROVIDER_ID) }
+            ),
+            BlueDartProvider(
+                httpClient = httpClient,
+                credentialsProvider = { settingsStore.getApiKey(BlueDartProvider.PROVIDER_ID) }
             ),
             StructuredPageProvider(httpClient),
             ManualOnlyProvider()

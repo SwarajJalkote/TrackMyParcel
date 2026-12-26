@@ -790,7 +790,13 @@ flowchart LR
 
 1. **`minSdk`:** `29` (Android 10+, strictly above 9).
 2. **Renamed "being delivered" tab:** **In Transit**.
-3. **First courier adapter for V1.0:** **Shiprocket** (`ShiprocketProvider`, BYOK Bearer token via official `GET https://apiv2.shiprocket.in/v1/external/courier/track/awb/{awb}`, falling back gracefully to structured page / manual tracking when no token is configured).
+3. **Courier adapters for V1.0:**
+   - **Shiprocket** (`ShiprocketProvider`, BYOK Bearer token via `GET https://apiv2.shiprocket.in/v1/external/courier/track/awb/{awb}`)
+   - **Delhivery** (`DelhiveryProvider`, BYOK `Token` via `GET https://track.delhivery.com/api/v1/packages/json/?waybill={awb}`)
+   - **UPS** (`UpsProvider`, BYOK OAuth Bearer via `GET https://onlinetools.ups.com/api/track/v1/details/{number}`)
+   - **USPS** (`UspsProvider`, BYOK OAuth Bearer via `GET https://apis.usps.com/tracking/v3/tracking/{number}?expand=DETAIL`)
+   - **Blue Dart** (`BlueDartProvider`, BYOK `jwt|loginId|licenceKey` via `GET https://apigateway.bluedart.com/in/transportation/tracking/v1/shipment`)
+   - **India Post:** official CEPT REST APIs require corporate HDMS onboarding (no public self-service API); cleanly handled via URL/ID auto-detection + `StructuredPageProvider` / `ManualOnlyProvider` fallback.
 4. **Package ID & Application Name:** `dev.trackmyparcel.android` (**TrackMyParcel**).
 5. **Repo docs:** Saved in `docs/ARCHITECTURE.md`.
 6. **Parcel Card route flow:** Added `RouteProgress` (owned by `EtaEstimator`, distance-based when origin/current/destination resolve, stage-based fallback otherwise) rendered via reusable `ParcelRouteFlowBar` on both `ParcelCard` and `ParcelDetailScreen`.
