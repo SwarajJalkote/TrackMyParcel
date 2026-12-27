@@ -394,11 +394,10 @@ fun ParcelDetailScreen(
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "Private API · tap to update or add courier AWB",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    text = "Private API · tap to update or switch AWB",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
                                     color = Color.White.copy(alpha = 0.6f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                             }
                             Spacer(Modifier.width(8.dp))

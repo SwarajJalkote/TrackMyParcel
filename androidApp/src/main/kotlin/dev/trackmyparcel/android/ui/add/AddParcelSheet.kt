@@ -82,11 +82,11 @@ fun AddParcelSheet(
     val clipboard = LocalClipboardManager.current
 
     var rawInput by remember(initialInput) { mutableStateOf(initialInput) }
-    var title by remember { mutableStateOf("") }
-    var destination by remember(defaultDestination) { mutableStateOf(defaultDestination) }
-    var expectedDate by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var showDetails by remember { mutableStateOf(false) }
+    var title by remember(initialInput) { mutableStateOf("") }
+    var destination by remember(initialInput, defaultDestination) { mutableStateOf(defaultDestination) }
+    var expectedDate by remember(initialInput) { mutableStateOf("") }
+    var notes by remember(initialInput) { mutableStateOf("") }
+    var showDetails by remember(initialInput) { mutableStateOf(false) }
 
     val parsed = remember(rawInput) { parseInput(rawInput) }
     val citySuggestions = remember(destination) {

@@ -76,7 +76,10 @@ class DefaultTrackingLinkParser(
     private val volatileParams = setOf(
         "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
         "fbclid", "gclid", "mc_eid", "ref", "ref_", "igshid", "si", "tag", "linkCode",
-        "ascsubtag", "psc", "sprefix", "crid", "dib", "dib_tag", "sr"
+        "ascsubtag", "psc", "sprefix", "crid", "dib", "dib_tag", "sr", "vt"
+    )
+    private val redirectParamKeys = setOf(
+        "u", "url", "target", "redirect", "redirect_url", "redirect_uri", "next", "dest", "destination", "goto"
     )
     private val maxInputLength = 4096
 
@@ -195,8 +198,20 @@ class DefaultTrackingLinkParser(
         )
     }
 
+    private fun unwrapRedirectUrl(rawUrl: String, depth: Int = 0): String {
+        if (depth >= 2) return rawUrl
+        val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return rawUrl
+        val params = parseQueryParams(uri.rawQuery)
+        val embedded = params.entries.firstOrNull { (k, v) ->
+            k.lowercase() in redirectParamKeys &&
+                (v.startsWith("https://", ignoreCase = true) || v.startsWith("http://", ignoreCase = true))
+        }?.value ?: return rawUrl
+        return unwrapRedirectUrl(embedded, depth + 1)
+    }
+
     private fun parseUrl(rawInput: String, rawUrl: String): ParsedLink {
-        val uri = runCatching { URI(rawUrl) }.getOrNull()
+        val unwrappedUrl = unwrapRedirectUrl(rawUrl)
+        val uri = runCatching { URI(unwrappedUrl) }.getOrNull()
             ?: return ParsedLink(rawInput, null, CourierId.GENERIC, "Other", null, null, 0f)
 
         val scheme = uri.scheme?.lowercase()

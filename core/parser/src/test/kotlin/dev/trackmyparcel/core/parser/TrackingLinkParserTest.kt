@@ -96,4 +96,18 @@ class TrackingLinkParserTest {
         assertEquals(dev.trackmyparcel.core.model.ShipmentStage.OUT_FOR_DELIVERY, result.extractedStage)
         assertEquals("Tata 1mg", result.extractedStoreName)
     }
+
+    @Test
+    fun `unwraps amazon email redirect url and extracts orderId`() {
+        val wrapped = "https://www.amazon.in/gp/r.html?C=29DYNBFGCCQL3&K=21IBG6R23Y4FL&M=urn:rtn:msg:20261224230026e1423e67e1684cf1a14807777680p0eu&R=3JUYZJY7C96QZ&T=C&U=https%3A%2F%2Fwww.amazon.in%2Fprogress-tracker%2Fpackage%3ForderId%3D406-3246759-5128355%26packageIndex%3D0%26shipmentId%3DTnHqVn0vz%26vt%3DNOTIFICATIONS&H=CTC0ZM1RFJZKVZ4HE6HRDTXAEDKA"
+        val result = parser.parse(wrapped)
+        assertEquals(CourierId("amazon"), result.courierId)
+        assertTrue(result.isClosedEcosystem)
+        assertEquals("406-3246759-5128355", result.trackingNumber)
+        assertEquals(
+            "https://amazon.in/progress-tracker/package?orderId=406-3246759-5128355&packageIndex=0&shipmentId=TnHqVn0vz",
+            result.canonicalUrl
+        )
+        assertNull(result.extractedExpectedDate)
+    }
 }
