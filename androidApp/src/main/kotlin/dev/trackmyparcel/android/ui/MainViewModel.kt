@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.trackmyparcel.android.di.AppContainer
+import dev.trackmyparcel.android.notification.NotificationDispatcher
 import dev.trackmyparcel.android.settings.AppSettings
+import dev.trackmyparcel.android.widget.ParcelWidgetProvider
 import dev.trackmyparcel.android.worker.WorkScheduler
 import dev.trackmyparcel.core.data.AddResult
 import dev.trackmyparcel.core.data.NewParcelDraft
@@ -29,8 +31,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 
 /** Single owner for parcel search matching across title, company, tracking ID, courier, route, and notes. */
 fun matchesParcelSearch(parcel: Parcel, rawQuery: String, courierDisplayName: String): Boolean {
@@ -128,7 +128,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         val resolved = container.linkParser.parse(resolvedUrl)
         return resolved.copy(
             extractedExpectedDate = resolved.extractedExpectedDate ?: initial.extractedExpectedDate,
-            extractedStage = resolved.extractedStage ?: initial.extractedStage
+            extractedOrderedDate = resolved.extractedOrderedDate ?: initial.extractedOrderedDate,
+            extractedStage = resolved.extractedStage ?: initial.extractedStage,
+            extractedStoreName = resolved.extractedStoreName ?: initial.extractedStoreName
         )
     }
 
@@ -148,7 +150,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             isRefreshing.value = true
             runCatching {
                 container.syncEngine.refreshActiveParcels(SyncTrigger.APP_OPEN)
-                dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
+                ParcelWidgetProvider.refreshAll(container.appContext)
                 notifyTodayIfNeeded()
             }
             isRefreshing.value = false
@@ -161,7 +163,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val report = runCatching {
                 container.syncEngine.refreshActiveParcels(SyncTrigger.USER_PULL)
             }.getOrNull()
-            dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
+            ParcelWidgetProvider.refreshAll(container.appContext)
             notifyTodayIfNeeded()
             isRefreshing.value = false
             if (report != null) {
@@ -179,6 +181,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             isRefreshing.value = true
             runCatching {
                 container.syncEngine.refreshParcel(id, SyncTrigger.USER_PULL)
+                ParcelWidgetProvider.refreshAll(container.appContext)
                 notifyTodayIfNeeded()
             }
             isRefreshing.value = false
@@ -268,6 +271,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             parsed.extractedStage?.let { stage ->
                 container.repository.markStageManually(id, stage)
             }
+            ParcelWidgetProvider.refreshAll(container.appContext)
             val summary = listOfNotNull(
                 parsed.extractedStage?.displayLabel,
                 parsed.extractedExpectedDate?.let { "Expected ${Formatters.formatDateAbsolute(it)}" },
@@ -352,23 +356,26 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                             now = Clock.System.now()
                         )
                         notifyTodayIfNeeded()
-                    } else if (orderedDate != null) {
-                        container.repository.updateUserFields(
-                            id = result.parcelId,
-                            update = UserParcelUpdate(
-                                title = draft.title,
-                                storeName = draft.storeName,
-                                destination = draft.destination,
-                                orderedDate = orderedDate,
-                                userExpectedDateOverride = draft.userExpectedDateOverride,
-                                notes = draft.notes
+                    } else {
+                        if (orderedDate != null) {
+                            container.repository.updateUserFields(
+                                id = result.parcelId,
+                                update = UserParcelUpdate(
+                                    title = draft.title,
+                                    storeName = draft.storeName,
+                                    destination = draft.destination,
+                                    orderedDate = orderedDate,
+                                    userExpectedDateOverride = draft.userExpectedDateOverride,
+                                    notes = draft.notes
+                                )
                             )
-                        )
-                    } else if (!parsed.isClosedEcosystem && effectiveCapability != ProviderCapability.MANUAL_ONLY) {
-                        container.syncEngine.refreshParcel(result.parcelId, SyncTrigger.USER_ADD)
-                        notifyTodayIfNeeded()
+                        }
+                        if (!parsed.isClosedEcosystem && effectiveCapability != ProviderCapability.MANUAL_ONLY) {
+                            container.syncEngine.refreshParcel(result.parcelId, SyncTrigger.USER_ADD)
+                            notifyTodayIfNeeded()
+                        }
                     }
-                    dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
+                    ParcelWidgetProvider.refreshAll(container.appContext)
                     onAdded(result.parcelId, true)
                 }
                 is AddResult.Existing -> {
@@ -421,7 +428,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     notes = notes.trim().ifEmpty { null }
                 )
             )
-            dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
+            if (stage == ShipmentStage.DELIVERED) {
+                container.repository.markStageNotified(id, ShipmentStage.DELIVERED)
+            }
+            ParcelWidgetProvider.refreshAll(container.appContext)
             _message.value = "Parcel updated"
         }
     }
@@ -429,6 +439,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun markStage(id: ParcelId, stage: ShipmentStage) {
         viewModelScope.launch {
             container.repository.markStageManually(id, stage)
+            if (stage == ShipmentStage.DELIVERED) {
+                container.repository.markStageNotified(id, ShipmentStage.DELIVERED)
+            }
+            ParcelWidgetProvider.refreshAll(container.appContext)
             _message.value = "Marked as ${stage.displayLabel}"
         }
     }
@@ -437,7 +451,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val snapshot = container.repository.getById(id)
             container.repository.delete(id)
-            dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
+            ParcelWidgetProvider.refreshAll(container.appContext)
             if (snapshot != null) {
                 _pendingUndoParcel.value = snapshot
             } else {
@@ -451,7 +465,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _pendingUndoParcel.value = null
         viewModelScope.launch {
             container.repository.restore(snapshot)
-            dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
+            ParcelWidgetProvider.refreshAll(container.appContext)
             _message.value = "Restored ${snapshot.title}"
         }
     }
@@ -483,6 +497,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             runCatching { container.repository.importJson(rawJson) }
                 .onSuccess { summary ->
+                    ParcelWidgetProvider.refreshAll(container.appContext)
                     _message.value = "Imported ${summary.imported} parcel(s), skipped ${summary.skippedDuplicates} duplicate(s)"
                 }
                 .onFailure {
@@ -494,6 +509,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun clearDelivered() {
         viewModelScope.launch {
             container.repository.clearDelivered()
+            ParcelWidgetProvider.refreshAll(container.appContext)
             _message.value = "Cleared delivered parcels"
         }
     }
@@ -511,6 +527,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 trackingNumber = parsed.trackingNumber
             )
             if (parsed.isClosedEcosystem) {
+                ParcelWidgetProvider.refreshAll(container.appContext)
                 isRefreshing.value = false
                 _message.value = "${parsed.courierDisplayName} tracks orders in their own app — update status below"
                 return@launch
@@ -518,6 +535,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val result = runCatching {
                 container.syncEngine.refreshParcel(id, SyncTrigger.USER_PULL)
             }.getOrNull()
+            ParcelWidgetProvider.refreshAll(container.appContext)
             notifyTodayIfNeeded()
             isRefreshing.value = false
             _message.value = if (result is dev.trackmyparcel.core.provider.FetchResult.Updated) {
@@ -531,6 +549,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun clearAllData() {
         viewModelScope.launch {
             container.repository.clearAll()
+            ParcelWidgetProvider.refreshAll(container.appContext)
             _message.value = "All parcels deleted"
         }
     }
@@ -540,12 +559,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private suspend fun notifyTodayIfNeeded() {
-        if (!container.settingsStore.settings.value.notifyDeliveringToday) return
-        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-        val candidates = container.repository.getDeliveringTodayCandidates(today)
-        if (candidates.isNotEmpty() && container.notifier.notifyDeliveringToday(candidates)) {
-            container.repository.markTodayNotified(candidates.map { it.id }, today)
-        }
+        NotificationDispatcher.dispatch(container)
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {

@@ -12,7 +12,9 @@ import dev.trackmyparcel.android.R
 import dev.trackmyparcel.android.TrackMyParcelApp
 import dev.trackmyparcel.android.notification.NotificationChannels
 import dev.trackmyparcel.core.model.ParcelSection
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Scrollable compact obsidian-indigo Home-Screen widget displaying active parcels.
@@ -20,61 +22,67 @@ import kotlinx.coroutines.runBlocking
 class ParcelWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        val count = runCatching {
-            val app = context.applicationContext as TrackMyParcelApp
-            runBlocking {
-                app.container.repository.getAllSnapshot().count { it.section == ParcelSection.IN_TRANSIT }
+        val appContext = context.applicationContext
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val count = runCatching {
+                    val app = appContext as TrackMyParcelApp
+                    app.container.repository.getAllSnapshot().count { it.section == ParcelSection.IN_TRANSIT }
+                }.getOrDefault(0)
+
+                for (appWidgetId in appWidgetIds) {
+                    val views = RemoteViews(appContext.packageName, R.layout.widget_parcel_list)
+                    views.setTextViewText(R.id.widget_count, count.toString())
+
+                    // Bind scrollable RemoteViewsService
+                    val serviceIntent = Intent(appContext, ParcelWidgetService::class.java).apply {
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                    }
+                    views.setRemoteAdapter(R.id.widget_list, serviceIntent)
+                    views.setEmptyView(R.id.widget_list, R.id.widget_empty)
+
+                    // Header opens main app
+                    val openAppIntent = Intent(appContext, MainActivity::class.java)
+                    val openAppPending = PendingIntent.getActivity(
+                        appContext,
+                        appWidgetId,
+                        openAppIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_title, openAppPending)
+
+                    // "+" button opens Add Parcel sheet directly
+                    val addIntent = Intent(appContext, MainActivity::class.java).apply {
+                        putExtra(EXTRA_OPEN_ADD, true)
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                    val addPending = PendingIntent.getActivity(
+                        appContext,
+                        appWidgetId + 1000,
+                        addIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_add_btn, addPending)
+
+                    // Item tap template opens ParcelDetailScreen for the clicked parcel ID
+                    val detailTemplate = Intent(appContext, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                    val detailPending = PendingIntent.getActivity(
+                        appContext,
+                        appWidgetId + 2000,
+                        detailTemplate,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    )
+                    views.setPendingIntentTemplate(R.id.widget_list, detailPending)
+
+                    appWidgetManager.updateAppWidget(appWidgetId, views)
+                    appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_list)
+                }
+            } finally {
+                pendingResult.finish()
             }
-        }.getOrDefault(0)
-
-        for (appWidgetId in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_parcel_list)
-            views.setTextViewText(R.id.widget_count, count.toString())
-
-            // Bind scrollable RemoteViewsService
-            val serviceIntent = Intent(context, ParcelWidgetService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-            }
-            views.setRemoteAdapter(R.id.widget_list, serviceIntent)
-            views.setEmptyView(R.id.widget_list, R.id.widget_empty)
-
-            // Header opens main app
-            val openAppIntent = Intent(context, MainActivity::class.java)
-            val openAppPending = PendingIntent.getActivity(
-                context,
-                appWidgetId,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_title, openAppPending)
-
-            // "+" button opens Add Parcel sheet directly
-            val addIntent = Intent(context, MainActivity::class.java).apply {
-                putExtra(EXTRA_OPEN_ADD, true)
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val addPending = PendingIntent.getActivity(
-                context,
-                appWidgetId + 1000,
-                addIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_add_btn, addPending)
-
-            // Item tap template opens ParcelDetailScreen for the clicked parcel ID
-            val detailTemplate = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val detailPending = PendingIntent.getActivity(
-                context,
-                appWidgetId + 2000,
-                detailTemplate,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            views.setPendingIntentTemplate(R.id.widget_list, detailPending)
-
-            appWidgetManager.updateAppWidget(appWidgetId, views)
-            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_list)
         }
     }
 

@@ -21,7 +21,7 @@ Before picking an architecture, here is every system boundary V1.0 interacts wit
 | **Background Sync & Throttling** | Occasional refresh on app open (respecting per-parcel staleness TTL) + periodic WorkManager sync (`CONNECTED`, battery not low) | Must not hammer public endpoints or drain battery; per-host backoff + `Retry-After` respect. |
 | **Notifications** | Morning local check for parcels arriving **today** (`OUT_FOR_DELIVERY` or `expectedDate == today`), plus optional status transition alerts | Works even offline using the already-stored ETA. Requires `POST_NOTIFICATIONS` on Android 13+. |
 | **Android OS & Permissions** | `INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED` (via WorkManager), `POST_NOTIFICATIONS` (API 33+ runtime) | Zero sensitive permissions (no SMS, no Location, no Exact Alarm, no Storage, no Contacts). |
-| **Open-Source Supply Chain** | Reproducible F-Droid / GitHub Releases builds, zero proprietary SDKs (no Firebase/Play Services required), MIT license | Keep dependencies FOSS-friendly and minimal; no hardcoded API keys or telemetry. |
+| **Open-Source Supply Chain** | Pure-Kotlin `:core:*` modules (zero Play Services), MIT license, no hardcoded API keys or telemetry. Note: `:androidApp` uses unbundled Google Play Services ML Kit Text Recognition (`19.0.1`) for optional on-device screenshot OCR (`v1.1.0`), which affects de-Googled / F-Droid builds unless gated into a FOSS flavor. | Keep core dependencies FOSS-friendly and minimal. |
 
 ---
 
@@ -51,7 +51,7 @@ Following the *architect* discipline, here are two genuinely distinct shapes bef
   - **One way to do each task:** One `ParcelStatus` → `ParcelSection` mapping function, one `RefreshParcelUseCase`/method on `SyncEngine`, one `UrlParser` entry point.
   - **Callers know least:** UI/ViewModels only talk to `ParcelRepository` (reactive `Flow`) and `SyncEngine` (`suspend fun refresh...`); they never know about HTTP status codes, JSON-LD, courier regexes, or SQLite.
   - **Zero-rewrite future expansion:** Adding iOS, iPad, macOS, and Web later only requires adding platform HTTP engines (`Darwin`/`JS`), DB drivers (`Native`/`WebWorker`), and UI shells (Compose Multiplatform or SwiftUI/React).
-  - **F-Droid / Open-Source friendly:** Pure Kotlin, no Google Play Services, no Hilt kapt/KSP bloat in core, ultra-fast unit tests on JVM without Robolectric.
+  - **Pure-Kotlin core:** No Google Play Services, no Hilt kapt/KSP bloat in `:core:*`, ultra-fast unit tests on JVM without Robolectric. (`:androidApp` optionally uses Play Services ML Kit for on-device screenshot OCR as of `v1.1.0`.)
 - **Cons:**
   - Slightly steeper upfront discipline (must keep `android.*` out of `:core:*` and use `kotlinx.datetime` / `Ktor` instead of `java.time` / `Retrofit`).
   - SQLDelight `.sq` files have a minor learning curve (mitigated because schema is small: ~4 tables).
@@ -155,7 +155,7 @@ flowchart TD
 2. `ParcelRepository.addParcel(...)` persists a `Parcel` immediately with initial `ShipmentStage.AWAITING_UPDATE` (so the UI shows it instantaneously, even offline) and deduplicates on `(canonicalUrl)` or `(courierId, trackingNumber)`.
 3. `SyncEngine.refreshParcel(id, trigger = USER_ADD)` checks provider capability & rate limits, calls the selected `TrackingProvider.fetch(request)`, maps the result into normalized `TrackingEvent`s + carrier ETA, runs `EtaEstimator.estimate(...)`, and commits atomically via `ParcelRepository.applySyncResult(...)`.
 4. `DailyDeliveryCheckWorker` runs locally every morning (even offline!) and checks DB rows where `isDueToday && lastTodayNotifiedDate != today`. If any match, `AndroidDeliveryNotifier` posts a single grouped notification (or summary + per-parcel items).
-5. `ParcelSyncWorker` runs periodically when connected (default: every 12h, configurable 6h/12h/24h/Off) to refresh active `IN_TRANSIT` parcels only. Terminal parcels (`DELIVERED`, `CANCELLED`) are **never** polled again automatically.
+5. `ParcelSyncWorker` runs periodically when connected (default: every 24h, configurable 1h/6h/12h/24h/Off) to refresh active `IN_TRANSIT` parcels only. Terminal parcels (`DELIVERED`, `CANCELLED`) are **never** polled again automatically.
 
 ### Three-Section Mapping Rule (Single Owner)
 
@@ -707,7 +707,7 @@ flowchart LR
    - Vertical tracking event timeline (newest first) with relative + absolute timestamps and locations.
    - Footer metadata: last fetched timestamp, canonical link (copyable), delete action.
 4. **Settings Screen**
-   - Background sync interval (`Off` / `6h` / `12h` default / `24h`).
+   - Background sync interval (`Off` / `1h` / `6h` / `12h` / `24h` default).
    - Notifications: *Delivering today* toggle + preferred morning time picker, *Status updates* toggle, live permission status banner (if denied on Android 13+).
    - Providers & API Keys: list of supported couriers + optional BYOK API keys section.
    - Data & Privacy: Export JSON, Import JSON, Clear All Data.
@@ -792,7 +792,7 @@ flowchart LR
 - **Barcode / QR Scanner** (optional Camera permission on-demand) to add shipments from printed labels.
 - **Carrier Rule Auto-Updates** (opt-in fetch of signed `courier_rules.json` from GitHub Releases so broken regexes fix without app updates).
 - **Holiday Calendar Integration** (country-specific public holidays in `EtaEstimator`).
-- **Home Screen Widgets** (*Arriving Today* count & next ETA).
+- **Home Screen Widgets** *(implemented for Android in `v1.1.0` via `ParcelWidgetProvider` / `ParcelWidgetService` — scrollable active parcels list with quick `+` add shortcut)*.
 - **CSV / Archive Analytics** (average carrier speed, % early vs late per courier).
 
 ---
@@ -814,12 +814,12 @@ flowchart LR
 
 ---
 
-## 14. Open Items (Android App — Post-V1.0 Status)
+## 14. Open Items (Android App — Post-V1.1.0 Status)
 
-### Completed (Post-v1.0.0 on `main`)
+### Completed (v1.1.0 on `main`)
 1. **Smooth navigation to Home on parcel removal (`Fixed`):** Removed the double-pop `DisposableEffect` bug in `ParcelDetailScreen`; tapping *Remove parcel* pops cleanly to `HomeScreen` once (caching the parcel snapshot during the exit transition) and shows a Snackbar **Undo** backed by `ParcelRepository.restore(...)`.
 2. **Amazon, Tata 1mg & closed-ecosystem / self-delivery merchants (`Implemented`):**
-   - Added 22+ self-delivery / private-API merchants in `courier_rules.json` with `isClosedEcosystem = true` and keyword matching (Amazon India/Global, Tata 1mg, Flipkart, Myntra, Ajio, Nykaa, Meesho, PharmEasy, JioMart, FirstCry, Apple, Croma, Reliance Digital, BigBasket, Blinkit, Zepto, IKEA, Decathlon, Purplle, Lenskart, Zara, H&M, Shopify Shop).
+   - Added 23 self-delivery / private-API merchants in `courier_rules.json` with `isClosedEcosystem = true` and keyword matching (Amazon India/Global, Tata 1mg, Flipkart, Myntra, Ajio, Nykaa, Meesho, PharmEasy, JioMart, FirstCry, Apple, Croma, Reliance Digital, BigBasket, Blinkit, Zepto, IKEA, Decathlon, Purplle, Lenskart, Zara, H&M, Shopify Shop).
    - Extended `DefaultTrackingLinkParser` to extract order/tracking IDs (e.g., `404-1234567-7654321`, `1MG...`, `order ID ...`), expected delivery dates (`30 Dec 2026`, `arriving today/tomorrow`, ISO dates), and inferred shipment stages directly from messy share-sheet text — even when no URL is included (zero `READ_SMS` permission, zero auth/CAPTCHA bypasses).
    - `ProviderRegistry` short-circuits closed-ecosystem merchants to `ManualOnlyProvider` so they never show false `Couldn't auto-fetch` errors.
    - `AddParcelSheet` shows an honest info note, auto-expands optional details, and pre-fills extracted dates; `HomeScreen` shows `In {Merchant} app`; `ParcelDetailScreen` and `FixTrackingScreen` show an indigo *Tracked in {Merchant} app* card with **Open page**, manual status update, and optional AWB switch (for upgrading to live tracking when handed off to a 3rd-party courier).
@@ -827,7 +827,15 @@ flowchart LR
 4. **Long Home card titles (`Implemented`):** Switched Home card headlines to `maxLines = 2` with `heightIn(min = 176.dp)`.
 5. **Launcher label wrap (`Implemented`):** Changed `app_name` in `strings.xml` to `Track My Parcel` so it wraps cleanly on word boundaries.
 6. **Code cleanup (`Implemented`):** Removed unused `CurvedHeroRouteCanvas` helper from `VisualComponents.kt`.
+7. **Opt-in WebView browser sync (`Implemented`):** Added sandboxed HTTPS-only `BrowserSyncDialog` with persistent `CookieManager` cookies, Back/Reload controls, and automatic page probing (`Read page` → `Apply`) for login-gated stores.
+8. **On-device screenshot OCR (`Implemented`):** Added zero-permission Photo Picker + unbundled Play Services ML Kit Text Recognition (`ScreenshotTextExtractor`) in both Add and Edit sheets.
+9. **Scrollable Home-Screen Widget (`Implemented`):** Added `ParcelWidgetProvider` / `ParcelWidgetService` displaying active parcels with tap-to-open and quick `+` add shortcut, refreshed across all parcel mutations in `MainViewModel` and `ParcelSyncWorker`.
+10. **Redirect preservation & Add live-sync fix (`Fixed`):** Preserved `extractedOrderedDate` / `extractedStoreName` across HTTP redirects in `MainViewModel.resolveTrackingInput`, and ensured `addParcel` still triggers live sync when `orderedDate` is provided without a prefetched snapshot.
+11. **Notification controls & action button (`Implemented`):** Added centralized offline-safe `NotificationDispatcher` wiring `notifyDelaysAndErrors` and `notifyDelivered` to the `DELIVERY_UPDATES` channel (deduplicated via `last_notified_stage`), added a **Daily check time** `TimePicker` bottom sheet in `SettingsScreen`, and added an inline **Mark delivered** action button backed by `NotificationActionReceiver` (`goAsync()`).
+12. **Widget `goAsync()` threading (`Implemented`):** Replaced `runBlocking` in `ParcelWidgetProvider.onUpdate` with `goAsync()` + `Dispatchers.IO`.
 
 ### Remaining (Requires User Input / Later Milestone)
 - **Production release signing keystore:** Configure gitignored `keystore.properties` (or GitHub Actions secrets once quota resets) before distributing publicly.
-- **Optional future extraction paths:** User-signed-in sandboxed WebView reader (opt-in) and manual `.eml` order-confirmation import.
+- **Android tests:** Add unit/instrumented tests under `:androidApp` (UI, `WorkManager`, notifications).
+- **FOSS / de-Googled build option:** Gate `play-services-mlkit-text-recognition` into a separate flavor or document it if pursuing F-Droid distribution.
+- **Optional future extraction path:** Manual `.eml` order-confirmation import.

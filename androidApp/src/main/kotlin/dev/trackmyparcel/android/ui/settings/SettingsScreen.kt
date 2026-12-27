@@ -1,5 +1,6 @@
 package dev.trackmyparcel.android.ui.settings
 
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -28,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
@@ -60,7 +62,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import dev.trackmyparcel.android.settings.AppSettings
 import dev.trackmyparcel.android.settings.ThemeMode
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
+import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
 import dev.trackmyparcel.android.ui.theme.AppPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +108,7 @@ fun SettingsScreen(
     }
 
     var showIntervalSheet by remember { mutableStateOf(false) }
+    var showAlertTimeSheet by remember { mutableStateOf(false) }
     var showThemeSheet by remember { mutableStateOf(false) }
     var showDestDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -193,6 +200,19 @@ fun SettingsScreen(
                 title = "Arriving today",
                 checked = settings.notifyDeliveringToday,
                 onCheckedChange = { checked -> onUpdateSettings { it.copy(notifyDeliveringToday = checked) } }
+            )
+            RowDivider()
+            SettingsNavRow(
+                icon = Icons.Rounded.Alarm,
+                iconBg = Color(0xFF20344A),
+                iconTint = Color(0xFF38BDF8),
+                title = "Daily check time",
+                value = formatTimeLabel(
+                    hour = settings.morningAlertHour,
+                    minute = settings.morningAlertMinute,
+                    is24Hour = DateFormat.is24HourFormat(context)
+                ),
+                onClick = { showAlertTimeSheet = true }
             )
             RowDivider()
             SettingsToggleRow(
@@ -349,6 +369,61 @@ fun SettingsScreen(
                         }
                     )
                 }
+            }
+        }
+    }
+
+    // Custom dark glass Daily check time sheet
+    if (showAlertTimeSheet) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = settings.morningAlertHour,
+            initialMinute = settings.morningAlertMinute,
+            is24Hour = DateFormat.is24HourFormat(context)
+        )
+        ModalBottomSheet(
+            onDismissRequest = { showAlertTimeSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = Color(0xFF15161F),
+            contentColor = Color.White
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)
+            ) {
+                SheetHeader("Daily check time") { showAlertTimeSheet = false }
+                TimePicker(
+                    state = timePickerState,
+                    colors = TimePickerDefaults.colors(
+                        clockDialColor = Color.White.copy(alpha = 0.06f),
+                        selectorColor = AppPalette.BrandViolet,
+                        containerColor = Color(0xFF15161F),
+                        periodSelectorBorderColor = Color.White.copy(alpha = 0.14f),
+                        periodSelectorSelectedContainerColor = AppPalette.BrandViolet.copy(alpha = 0.35f),
+                        periodSelectorSelectedContentColor = Color.White,
+                        periodSelectorUnselectedContentColor = Color.White.copy(alpha = 0.7f),
+                        timeSelectorSelectedContainerColor = AppPalette.BrandViolet.copy(alpha = 0.35f),
+                        timeSelectorUnselectedContainerColor = Color.White.copy(alpha = 0.06f),
+                        timeSelectorSelectedContentColor = Color.White,
+                        timeSelectorUnselectedContentColor = Color.White.copy(alpha = 0.8f),
+                        clockDialSelectedContentColor = Color.White,
+                        clockDialUnselectedContentColor = Color.White.copy(alpha = 0.8f)
+                    )
+                )
+                GradientPrimaryButton(
+                    text = "Save time",
+                    onClick = {
+                        onUpdateSettings {
+                            it.copy(
+                                morningAlertHour = timePickerState.hour,
+                                morningAlertMinute = timePickerState.minute
+                            )
+                        }
+                        showAlertTimeSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -546,6 +621,21 @@ private fun OptionSheetRow(
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AppPalette.Emerald, modifier = Modifier.size(21.dp))
             }
         }
+    }
+}
+
+private fun formatTimeLabel(hour: Int, minute: Int, is24Hour: Boolean): String {
+    val mm = minute.toString().padStart(2, '0')
+    return if (is24Hour) {
+        "${hour.toString().padStart(2, '0')}:$mm"
+    } else {
+        val period = if (hour < 12) "AM" else "PM"
+        val displayHour = when {
+            hour == 0 -> 12
+            hour > 12 -> hour - 12
+            else -> hour
+        }
+        "$displayHour:$mm $period"
     }
 }
 

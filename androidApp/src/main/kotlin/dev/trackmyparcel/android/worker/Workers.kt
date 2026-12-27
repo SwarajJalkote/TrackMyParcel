@@ -11,7 +11,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.trackmyparcel.android.TrackMyParcelApp
+import dev.trackmyparcel.android.notification.NotificationDispatcher
 import dev.trackmyparcel.android.settings.AppSettings
+import dev.trackmyparcel.android.widget.ParcelWidgetProvider
 import dev.trackmyparcel.core.data.SyncTrigger
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DatePeriod
@@ -31,14 +33,8 @@ class ParcelSyncWorker(
         val app = applicationContext as TrackMyParcelApp
         val container = app.container
         container.syncEngine.refreshActiveParcels(SyncTrigger.BACKGROUND_PERIODIC)
-        dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(applicationContext)
-        if (container.settingsStore.settings.value.notifyDeliveringToday) {
-            val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-            val candidates = container.repository.getDeliveringTodayCandidates(today)
-            if (candidates.isNotEmpty() && container.notifier.notifyDeliveringToday(candidates)) {
-                container.repository.markTodayNotified(candidates.map { it.id }, today)
-            }
-        }
+        ParcelWidgetProvider.refreshAll(applicationContext)
+        NotificationDispatcher.dispatch(container)
         return Result.success()
     }
 }
@@ -55,13 +51,7 @@ class DailyDeliveryCheckWorker(
         val app = applicationContext as TrackMyParcelApp
         val container = app.container
         val settings = container.settingsStore.settings.value
-        if (settings.notifyDeliveringToday) {
-            val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-            val candidates = container.repository.getDeliveringTodayCandidates(today)
-            if (candidates.isNotEmpty() && container.notifier.notifyDeliveringToday(candidates)) {
-                container.repository.markTodayNotified(candidates.map { it.id }, today)
-            }
-        }
+        NotificationDispatcher.dispatch(container)
         WorkScheduler.scheduleNextDailyCheck(applicationContext, settings)
         return Result.success()
     }
