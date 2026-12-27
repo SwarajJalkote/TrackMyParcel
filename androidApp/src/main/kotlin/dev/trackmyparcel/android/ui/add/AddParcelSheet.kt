@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,7 +28,9 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,12 +56,20 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.trackmyparcel.android.ui.Formatters
+import dev.trackmyparcel.android.ui.PreviewFetchState
+import dev.trackmyparcel.android.ui.components.BrowserSyncDialog
 import dev.trackmyparcel.android.ui.components.CourierLogoBadge
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
 import dev.trackmyparcel.android.ui.theme.AppPalette
 import dev.trackmyparcel.core.model.GeoPlace
+import dev.trackmyparcel.core.model.ProviderCapability
+import dev.trackmyparcel.core.model.ShipmentStage
 import dev.trackmyparcel.core.parser.ParsedLink
+import dev.trackmyparcel.core.provider.ProviderSnapshot
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,7 +77,8 @@ fun AddParcelSheet(
     initialInput: String = "",
     defaultDestination: String = "",
     parseInput: (String) -> ParsedLink,
-    resolveInput: suspend (String) -> ParsedLink = { parseInput(it) },
+    previewFetch: suspend (String) -> PreviewFetchState,
+    parseBrowserPageText: (pageUrl: String, visibleText: String, fallbackUrl: String) -> ParsedLink,
     searchCities: (String) -> List<GeoPlace>,
     onDismiss: () -> Unit,
     onSubmit: (
@@ -76,7 +86,12 @@ fun AddParcelSheet(
         title: String,
         destination: String,
         expectedDateIso: String,
-        notes: String
+        notes: String,
+        orderedDateIso: String,
+        prefetchedParsed: ParsedLink?,
+        prefetchedCapability: ProviderCapability?,
+        prefetchedSnapshot: ProviderSnapshot?,
+        browserStage: ShipmentStage?
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -86,40 +101,76 @@ fun AddParcelSheet(
     var title by remember(initialInput) { mutableStateOf("") }
     var destination by remember(initialInput, defaultDestination) { mutableStateOf(defaultDestination) }
     var expectedDate by remember(initialInput) { mutableStateOf("") }
+    var orderedDate by remember(initialInput) { mutableStateOf("") }
     var notes by remember(initialInput) { mutableStateOf("") }
     var showDetails by remember(initialInput) { mutableStateOf(false) }
 
+    var previewState by remember(initialInput) { mutableStateOf<PreviewFetchState>(PreviewFetchState.Idle) }
+    var browserUrlToOpen by remember { mutableStateOf<String?>(null) }
+    var browserNote by remember(initialInput) { mutableStateOf<String?>(null) }
+    var browserFoundData by remember(initialInput) { mutableStateOf(false) }
+    var browserStage by remember(initialInput) { mutableStateOf<ShipmentStage?>(null) }
+    var browserExtractedParsed by remember(initialInput) { mutableStateOf<ParsedLink?>(null) }
+
     val localParsed = remember(rawInput) { parseInput(rawInput) }
-    var resolvedParsed by remember(rawInput) { mutableStateOf<ParsedLink?>(null) }
+
+    // Create Flow: automatically fetch live details right after pasting/sharing a link or tracking ID.
     LaunchedEffect(rawInput) {
-        resolvedParsed = null
-        if (localParsed.canonicalUrl != null &&
-            (localParsed.courierId == dev.trackmyparcel.core.model.CourierId.GENERIC ||
-                localParsed.canonicalUrl!!.contains("/f/a/", ignoreCase = true) ||
-                localParsed.canonicalUrl!!.contains("/ls/click", ignoreCase = true) ||
-                localParsed.canonicalUrl!!.contains("amzn.in", ignoreCase = true) ||
-                localParsed.canonicalUrl!!.contains("amzn.to", ignoreCase = true) ||
-                localParsed.canonicalUrl!!.contains("fkrt.", ignoreCase = true))
-        ) {
-            kotlinx.coroutines.delay(250L)
-            val remote = resolveInput(rawInput)
-            if (remote.canonicalUrl != localParsed.canonicalUrl || remote.courierId != localParsed.courierId) {
-                resolvedParsed = remote
-            }
+        browserNote = null
+        browserFoundData = false
+        browserStage = null
+        browserExtractedParsed = null
+        if (rawInput.isBlank()) {
+            previewState = PreviewFetchState.Idle
+            return@LaunchedEffect
         }
-    }
-    val parsed = resolvedParsed ?: localParsed
-    val citySuggestions = remember(destination) {
-        if (destination.length >= 2) searchCities(destination) else emptyList()
+        previewState = PreviewFetchState.Fetching
+        delay(350L)
+        val fetched = previewFetch(rawInput)
+        previewState = fetched
+
+        when (fetched) {
+            is PreviewFetchState.Success -> {
+                val snap = fetched.snapshot
+                if (title.isBlank()) {
+                    snap.storeName?.let { title = it }
+                }
+                if (destination.isBlank()) {
+                    snap.destination?.label?.let { destination = it }
+                }
+                if (expectedDate.isBlank()) {
+                    snap.carrierExpectedDate?.let { expectedDate = it.toString() }
+                }
+                if (orderedDate.isBlank()) {
+                    snap.orderedDate?.let { orderedDate = it.toString() }
+                }
+                showDetails = true
+            }
+            is PreviewFetchState.NeedsManualOrBrowser -> {
+                if (expectedDate.isBlank() && fetched.parsed.extractedExpectedDate != null) {
+                    expectedDate = fetched.parsed.extractedExpectedDate.toString()
+                }
+                if (orderedDate.isBlank() && fetched.parsed.extractedOrderedDate != null) {
+                    orderedDate = fetched.parsed.extractedOrderedDate.toString()
+                }
+                if (fetched.parsed.isClosedEcosystem || fetched.parsed.extractedExpectedDate != null) {
+                    showDetails = true
+                }
+            }
+            else -> Unit
+        }
     }
 
-    LaunchedEffect(parsed.extractedExpectedDate, parsed.isClosedEcosystem) {
-        if (expectedDate.isBlank() && parsed.extractedExpectedDate != null) {
-            expectedDate = parsed.extractedExpectedDate.toString()
-        }
-        if (parsed.isClosedEcosystem || parsed.extractedExpectedDate != null) {
-            showDetails = true
-        }
+    val effectiveParsed = when (val st = previewState) {
+        is PreviewFetchState.Success -> st.parsed
+        is PreviewFetchState.NeedsManualOrBrowser -> browserExtractedParsed ?: st.parsed
+        else -> browserExtractedParsed ?: localParsed
+    }
+    val successSnapshot = (previewState as? PreviewFetchState.Success)?.snapshot
+    val successCapability = (previewState as? PreviewFetchState.Success)?.capability
+    val needsBrowserState = previewState as? PreviewFetchState.NeedsManualOrBrowser
+    val citySuggestions = remember(destination) {
+        if (destination.length >= 2) searchCities(destination) else emptyList()
     }
 
     ModalBottomSheet(
@@ -136,7 +187,7 @@ fun AddParcelSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Title + circular X button matching mockup 2
+            // Title + circular X button
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -209,12 +260,24 @@ fun AddParcelSheet(
                 )
             }
 
-            // Gradient Detected Banner with white squircle icon & emerald checkmark
+            // Live Detection + Fetch status banner
             AnimatedVisibility(
                 visible = rawInput.isNotBlank(),
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
+                val subtitle = when (val st = previewState) {
+                    PreviewFetchState.Fetching -> "Fetching live details..."
+                    is PreviewFetchState.Success -> listOfNotNull(
+                        st.snapshot.stage.displayLabel,
+                        st.snapshot.carrierExpectedDate?.let { "ETA ${Formatters.formatDateAbsolute(it)}" },
+                        st.snapshot.orderedDate?.let { "Ordered ${Formatters.formatDateAbsolute(it)}" }
+                    ).joinToString(" · ").ifEmpty { st.parsed.canonicalUrl?.removePrefix("https://") ?: "Details fetched" }
+                    else -> effectiveParsed.canonicalUrl?.removePrefix("https://")
+                        ?: effectiveParsed.trackingNumber
+                        ?: "Ready to track"
+                }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -229,8 +292,8 @@ fun AddParcelSheet(
                         .padding(14.dp)
                 ) {
                     CourierLogoBadge(
-                        courierId = parsed.courierId,
-                        canonicalUrl = parsed.canonicalUrl,
+                        courierId = effectiveParsed.courierId,
+                        canonicalUrl = effectiveParsed.canonicalUrl,
                         fallbackIcon = Icons.Rounded.Inventory2,
                         size = 44.dp,
                         cornerRadius = 14.dp,
@@ -240,7 +303,7 @@ fun AddParcelSheet(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Detected: ${parsed.courierDisplayName}",
+                            text = "Detected: ${effectiveParsed.courierDisplayName}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -248,9 +311,7 @@ fun AddParcelSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = parsed.canonicalUrl?.removePrefix("https://")
-                                ?: parsed.trackingNumber
-                                ?: "Ready to track",
+                            text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,
@@ -258,30 +319,82 @@ fun AddParcelSheet(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    Icon(
-                        imageVector = if (parsed.isClosedEcosystem) Icons.Rounded.Info else Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = if (parsed.isClosedEcosystem) Color(0xFF93C5FD) else AppPalette.Emerald,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    when (previewState) {
+                        PreviewFetchState.Fetching -> {
+                            CircularProgressIndicator(
+                                color = Color(0xFFAEB8FF),
+                                strokeWidth = 2.2.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        is PreviewFetchState.Success -> {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = AppPalette.Emerald,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        else -> {
+                            Icon(
+                                imageVector = if (browserFoundData) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = if (browserFoundData) AppPalette.Emerald else Color(0xFF93C5FD),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
                 }
             }
 
+            // Show reason + opt-in "Fetch via browser" button whenever auto-fetch fails or site requires login
             AnimatedVisibility(
-                visible = rawInput.isNotBlank() && parsed.isClosedEcosystem,
+                visible = rawInput.isNotBlank() && needsBrowserState != null,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
-                Text(
-                    text = "${parsed.courierDisplayName} tracks deliveries in their own app/API. We'll save your link, order ID, and expected date locally — you can also paste a courier AWB later.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                val info = needsBrowserState ?: return@AnimatedVisibility
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                )
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = browserNote ?: "${info.reason} Use browser sync to sign in locally and populate fields, or fill them manually below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (info.browserUrl != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFF6C7CFF).copy(alpha = 0.2f))
+                                .border(1.dp, Color(0xFF93C5FD).copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                                .clickable { browserUrlToOpen = info.browserUrl }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.TravelExplore,
+                                contentDescription = null,
+                                tint = Color(0xFFBFDBFE),
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Fetch via browser",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
             }
 
             // Borderless filled Name (optional) input
@@ -316,7 +429,7 @@ fun AddParcelSheet(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (showDetails) "Hide destination & expected date" else "Add destination & expected date",
+                    text = if (showDetails) "Hide details" else "Add destination & dates",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -353,15 +466,26 @@ fun AddParcelSheet(
                             }
                         }
                     }
-                    OutlinedTextField(
-                        value = expectedDate,
-                        onValueChange = { expectedDate = it },
-                        label = { Text("Expected date override (YYYY-MM-DD)") },
-                        placeholder = { Text("2026-12-30") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = expectedDate,
+                            onValueChange = { expectedDate = it },
+                            label = { Text("Expected date") },
+                            placeholder = { Text("YYYY-MM-DD") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = orderedDate,
+                            onValueChange = { orderedDate = it },
+                            label = { Text("Ordered date") },
+                            placeholder = { Text("YYYY-MM-DD") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it },
@@ -398,11 +522,53 @@ fun AddParcelSheet(
                 }
                 GradientPrimaryButton(
                     text = "Track",
-                    enabled = rawInput.isNotBlank(),
-                    onClick = { onSubmit(rawInput, title, destination, expectedDate, notes) },
+                    enabled = rawInput.isNotBlank() && previewState !is PreviewFetchState.Fetching,
+                    onClick = {
+                        onSubmit(
+                            rawInput,
+                            title,
+                            destination,
+                            expectedDate,
+                            notes,
+                            orderedDate,
+                            effectiveParsed,
+                            successCapability,
+                            successSnapshot,
+                            browserStage
+                        )
+                    },
                     modifier = Modifier.weight(1.22f)
                 )
             }
         }
+    }
+
+    // Opt-in sandboxed WebView sync dialog
+    browserUrlToOpen?.let { url ->
+        BrowserSyncDialog(
+            initialUrl = url,
+            onDismiss = { browserUrlToOpen = null },
+            onReadPageText = { pageUrl, visibleText ->
+                browserUrlToOpen = null
+                val extracted = parseBrowserPageText(pageUrl, visibleText, url)
+                browserExtractedParsed = extracted
+                extracted.extractedExpectedDate?.let { expectedDate = it.toString() }
+                extracted.extractedOrderedDate?.let { orderedDate = it.toString() }
+                extracted.extractedStage?.let { browserStage = it }
+                if (extracted.extractedExpectedDate != null || extracted.extractedOrderedDate != null || extracted.extractedStage != null) {
+                    browserFoundData = true
+                    showDetails = true
+                    val summary = listOfNotNull(
+                        extracted.extractedStage?.displayLabel,
+                        extracted.extractedExpectedDate?.let { "ETA ${Formatters.formatDateAbsolute(it)}" },
+                        extracted.extractedOrderedDate?.let { "Ordered ${Formatters.formatDateAbsolute(it)}" }
+                    ).joinToString(" · ")
+                    browserNote = "Read from page: $summary"
+                } else {
+                    browserFoundData = false
+                    browserNote = "No delivery date or status found on that page — open the order details page and try again, or enter manually."
+                }
+            }
+        )
     }
 }

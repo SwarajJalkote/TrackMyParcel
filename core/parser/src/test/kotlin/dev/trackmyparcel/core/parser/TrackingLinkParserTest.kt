@@ -110,4 +110,24 @@ class TrackingLinkParserTest {
         )
         assertNull(result.extractedExpectedDate)
     }
+
+    @Test
+    fun `extracts separate ordered and expected dates from browser page text`() {
+        val fixedClock = object : kotlinx.datetime.Clock {
+            override fun now() = kotlinx.datetime.Instant.parse("2026-12-27T06:00:00Z")
+        }
+        val testParser = DefaultTrackingLinkParser(clock = fixedClock, timeZoneProvider = { kotlinx.datetime.TimeZone.UTC })
+        val pageText = """
+            https://amazon.in/progress-tracker/package?orderId=406-3246759-5128355
+            Ordered on 24 Dec 2026
+            Shipped
+            Arriving Tuesday, 29 Dec 2026
+        """.trimIndent()
+        val result = testParser.parse(pageText)
+        assertEquals(CourierId("amazon"), result.courierId)
+        assertEquals("406-3246759-5128355", result.trackingNumber)
+        assertEquals(kotlinx.datetime.LocalDate(2026, 12, 24), result.extractedOrderedDate)
+        assertEquals(kotlinx.datetime.LocalDate(2026, 12, 29), result.extractedExpectedDate)
+        assertEquals(dev.trackmyparcel.core.model.ShipmentStage.IN_TRANSIT, result.extractedStage)
+    }
 }

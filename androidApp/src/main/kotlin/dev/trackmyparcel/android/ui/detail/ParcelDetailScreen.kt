@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DatePicker
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.trackmyparcel.android.ui.Formatters
+import dev.trackmyparcel.android.ui.components.BrowserSyncDialog
 import dev.trackmyparcel.android.ui.components.CardTruckRouteBar
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
@@ -137,6 +139,7 @@ fun ParcelDetailScreen(
         notes: String
     ) -> Unit,
     searchCities: (String) -> List<GeoPlace> = { emptyList() },
+    onBrowserSyncExtract: (pageUrl: String, visibleText: String) -> Unit = { _, _ -> },
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
@@ -150,6 +153,7 @@ fun ParcelDetailScreen(
     val style = parcelCardStyle(parcel)
     var copied by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
+    var showBrowserSync by remember { mutableStateOf(false) }
     var showConfirmSheet by remember { mutableStateOf(false) }
 
     // Staggered `.rise` entrances matching HTML (0ms, 80ms, 140ms, 200ms)
@@ -431,6 +435,24 @@ fun ParcelDetailScreen(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
+                            if (parcel.trackingUrl.startsWith("https://", ignoreCase = true)) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF6C7CFF).copy(alpha = 0.28f))
+                                        .clickable { showBrowserSync = true }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.TravelExplore,
+                                        contentDescription = "Fetch via browser",
+                                        tint = Color(0xFFBFDBFE),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                            }
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -594,6 +616,18 @@ fun ParcelDetailScreen(
             onSave = { title, storeName, dest, orderedIso, expectedIso, notes ->
                 showEditSheet = false
                 onUpdateUserFields(title, storeName, dest, orderedIso, expectedIso, notes)
+            }
+        )
+    }
+
+    // Opt-in sandboxed browser sync for closed-ecosystem or failed tracking pages
+    if (showBrowserSync && parcel.trackingUrl.startsWith("https://", ignoreCase = true)) {
+        BrowserSyncDialog(
+            initialUrl = parcel.canonicalUrl ?: parcel.trackingUrl,
+            onDismiss = { showBrowserSync = false },
+            onReadPageText = { pageUrl, visibleText ->
+                showBrowserSync = false
+                onBrowserSyncExtract(pageUrl, visibleText)
             }
         )
     }

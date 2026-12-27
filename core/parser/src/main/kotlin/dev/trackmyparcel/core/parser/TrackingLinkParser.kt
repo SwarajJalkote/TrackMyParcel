@@ -39,7 +39,8 @@ data class ParsedLink(
     val isClosedEcosystem: Boolean = false,
     val extractedExpectedDate: LocalDate? = null,
     val extractedStage: ShipmentStage? = null,
-    val extractedStoreName: String? = null
+    val extractedStoreName: String? = null,
+    val extractedOrderedDate: LocalDate? = null
 )
 
 interface TrackingLinkParser {
@@ -81,7 +82,7 @@ class DefaultTrackingLinkParser(
     private val redirectParamKeys = setOf(
         "u", "url", "target", "redirect", "redirect_url", "redirect_uri", "next", "dest", "destination", "goto"
     )
-    private val maxInputLength = 4096
+    private val maxInputLength = 32768
 
     override fun allCouriers(): List<CourierRule> = rules
 
@@ -107,6 +108,7 @@ class DefaultTrackingLinkParser(
 
         val today = clock.now().toLocalDateTime(timeZoneProvider()).date
         val expectedDate = extractExpectedDate(safeInput, today)
+        val orderedDate = extractOrderedDate(safeInput, today)
         val inferredStage = extractStage(safeInput)
         val extractedOrderId = extractEmbeddedOrderId(safeInput)
 
@@ -125,7 +127,8 @@ class DefaultTrackingLinkParser(
                 },
                 extractedExpectedDate = expectedDate,
                 extractedStage = inferredStage,
-                extractedStoreName = if (urlParsed.isClosedEcosystem) urlParsed.courierDisplayName else null
+                extractedStoreName = if (urlParsed.isClosedEcosystem) urlParsed.courierDisplayName else null,
+                extractedOrderedDate = orderedDate
             )
         }
 
@@ -181,7 +184,8 @@ class DefaultTrackingLinkParser(
                 isClosedEcosystem = keywordRule.isClosedEcosystem,
                 extractedExpectedDate = expectedDate,
                 extractedStage = inferredStage,
-                extractedStoreName = if (keywordRule.isClosedEcosystem) keywordRule.displayName else null
+                extractedStoreName = if (keywordRule.isClosedEcosystem) keywordRule.displayName else null,
+                extractedOrderedDate = orderedDate
             )
         }
 
@@ -194,7 +198,8 @@ class DefaultTrackingLinkParser(
             suggestedTitle = extractedOrderId?.let { "Order • ${it.takeLast(6)}" } ?: fallbackTitle,
             confidence = if (extractedOrderId != null) 0.3f else 0.1f,
             extractedExpectedDate = expectedDate,
-            extractedStage = inferredStage
+            extractedStage = inferredStage,
+            extractedOrderedDate = orderedDate
         )
     }
 
@@ -299,8 +304,28 @@ class DefaultTrackingLinkParser(
         return match?.takeIf { candidate -> candidate.any { it.isDigit() } && candidate.length >= 6 }
     }
 
+    private fun extractOrderedDate(text: String, today: LocalDate): LocalDate? {
+        val orderedLine = text.lineSequence().firstOrNull { line ->
+            val l = line.lowercase()
+            "ordered on" in l || "order date" in l || "placed on" in l || "order placed" in l
+        } ?: return null
+        return parseFirstDateInText(orderedLine, today, allowPastWithoutYear = true)
+    }
+
     private fun extractExpectedDate(text: String, today: LocalDate): LocalDate? {
         val lower = text.lowercase()
+        // First inspect lines explicitly mentioning delivery/arrival/expected so an "Ordered" date never wins.
+        val etaLine = text.lineSequence().firstOrNull { line ->
+            val l = line.lowercase()
+            ("arriving" in l || "expected" in l || "delivery" in l || "delivered on" in l) &&
+                "ordered on" !in l && "order date" !in l
+        }
+        if (etaLine != null) {
+            val etaLower = etaLine.lowercase()
+            if ("today" in etaLower) return today
+            if ("tomorrow" in etaLower) return today.plus(1, DateTimeUnit.DAY)
+            parseFirstDateInText(etaLine, today, allowPastWithoutYear = false)?.let { return it }
+        }
         if ("arriving today" in lower || "delivery today" in lower || "delivering today" in lower ||
             "out for delivery" in lower
         ) {
@@ -309,6 +334,10 @@ class DefaultTrackingLinkParser(
         if ("arriving tomorrow" in lower || "delivery tomorrow" in lower || "expected tomorrow" in lower) {
             return today.plus(1, DateTimeUnit.DAY)
         }
+        return parseFirstDateInText(text, today, allowPastWithoutYear = false)
+    }
+
+    private fun parseFirstDateInText(text: String, today: LocalDate, allowPastWithoutYear: Boolean): LocalDate? {
         isoDateRegex.find(text)?.groupValues?.getOrNull(1)?.let { iso ->
             runCatching { LocalDate.parse(iso) }.getOrNull()?.let { return it }
         }
@@ -319,7 +348,11 @@ class DefaultTrackingLinkParser(
             if (day != null && month != null) {
                 runCatching {
                     val candidate = LocalDate(year, month, day)
-                    if (match.groupValues[3].isEmpty() && candidate < today) LocalDate(year + 1, month, day) else candidate
+                    if (!allowPastWithoutYear && match.groupValues[3].isEmpty() && candidate < today) {
+                        LocalDate(year + 1, month, day)
+                    } else {
+                        candidate
+                    }
                 }.getOrNull()?.let { return it }
             }
         }
@@ -330,7 +363,11 @@ class DefaultTrackingLinkParser(
             if (day != null && month != null) {
                 runCatching {
                     val candidate = LocalDate(year, month, day)
-                    if (match.groupValues[3].isEmpty() && candidate < today) LocalDate(year + 1, month, day) else candidate
+                    if (!allowPastWithoutYear && match.groupValues[3].isEmpty() && candidate < today) {
+                        LocalDate(year + 1, month, day)
+                    } else {
+                        candidate
+                    }
                 }.getOrNull()?.let { return it }
             }
         }

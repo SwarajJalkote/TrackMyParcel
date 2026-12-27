@@ -18,6 +18,8 @@ import dev.trackmyparcel.core.model.ProviderCapability
 import dev.trackmyparcel.core.model.ShipmentStage
 import dev.trackmyparcel.core.parser.ParsedLink
 import dev.trackmyparcel.core.provider.FetchRequest
+import dev.trackmyparcel.core.provider.FetchResult
+import dev.trackmyparcel.core.provider.ProviderSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +45,21 @@ fun matchesParcelSearch(parcel: Parcel, rawQuery: String, courierDisplayName: St
         parcel.currentLocation?.label?.lowercase()?.contains(q) == true ||
         parcel.destination?.label?.lowercase()?.contains(q) == true ||
         parcel.notes?.lowercase()?.contains(q) == true
+}
+
+sealed interface PreviewFetchState {
+    data object Idle : PreviewFetchState
+    data object Fetching : PreviewFetchState
+    data class Success(
+        val parsed: ParsedLink,
+        val capability: ProviderCapability,
+        val snapshot: ProviderSnapshot
+    ) : PreviewFetchState
+    data class NeedsManualOrBrowser(
+        val parsed: ParsedLink,
+        val reason: String,
+        val browserUrl: String?
+    ) : PreviewFetchState
 }
 
 data class HomeUiState(
@@ -163,23 +180,123 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    suspend fun previewFetch(raw: String): PreviewFetchState {
+        val parsed = resolveTrackingInput(raw)
+        val browserUrl = (parsed.canonicalUrl ?: parsed.suggestedTrackingUrl)
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+
+        if (parsed.isClosedEcosystem) {
+            return PreviewFetchState.NeedsManualOrBrowser(
+                parsed = parsed,
+                reason = "${parsed.courierDisplayName} tracks deliveries behind sign-in / private API.",
+                browserUrl = browserUrl
+            )
+        }
+
+        val request = FetchRequest(
+            parcelId = ParcelId("preview"),
+            courierId = parsed.courierId,
+            canonicalUrl = parsed.canonicalUrl,
+            trackingNumber = parsed.trackingNumber
+        )
+        val provider = container.providerRegistry.resolve(request)
+        if (provider.capability == ProviderCapability.MANUAL_ONLY) {
+            return PreviewFetchState.NeedsManualOrBrowser(
+                parsed = parsed,
+                reason = "No automatic API available for this link yet.",
+                browserUrl = browserUrl
+            )
+        }
+
+        return when (val result = runCatching { provider.fetch(request) }.getOrNull()) {
+            is FetchResult.Updated -> PreviewFetchState.Success(parsed, provider.capability, result.snapshot)
+            is FetchResult.Failed -> PreviewFetchState.NeedsManualOrBrowser(
+                parsed = parsed,
+                reason = Formatters.describeSyncError(result.error),
+                browserUrl = browserUrl
+            )
+            FetchResult.NotModified, null -> PreviewFetchState.NeedsManualOrBrowser(
+                parsed = parsed,
+                reason = "Couldn't fetch live details right now.",
+                browserUrl = browserUrl
+            )
+        }
+    }
+
+    fun parseBrowserPageText(pageUrl: String, visibleText: String, fallbackUrl: String): ParsedLink {
+        val combined = "$pageUrl\n$visibleText"
+        val fromPage = container.linkParser.parse(combined)
+        val fromFallback = container.linkParser.parse(fallbackUrl)
+        return fromPage.copy(
+            courierId = if (fromPage.courierId != dev.trackmyparcel.core.model.CourierId.GENERIC) fromPage.courierId else fromFallback.courierId,
+            courierDisplayName = if (fromPage.courierId != dev.trackmyparcel.core.model.CourierId.GENERIC) fromPage.courierDisplayName else fromFallback.courierDisplayName,
+            canonicalUrl = fromFallback.canonicalUrl ?: fromPage.canonicalUrl,
+            trackingNumber = fromPage.trackingNumber ?: fromFallback.trackingNumber,
+            isClosedEcosystem = fromPage.isClosedEcosystem || fromFallback.isClosedEcosystem,
+            extractedStoreName = fromPage.extractedStoreName ?: fromFallback.extractedStoreName
+        )
+    }
+
+    fun applyBrowserExtractToParcel(id: ParcelId, parsed: ParsedLink) {
+        viewModelScope.launch {
+            val existing = container.repository.getById(id) ?: return@launch
+            val hasUpdates = parsed.extractedExpectedDate != null ||
+                parsed.extractedOrderedDate != null ||
+                parsed.extractedStage != null
+            if (!hasUpdates) {
+                _message.value = "Couldn't find a delivery date or status on that page — open the order details page and try again"
+                return@launch
+            }
+            if (parsed.extractedExpectedDate != null || parsed.extractedOrderedDate != null) {
+                container.repository.updateUserFields(
+                    id = id,
+                    update = UserParcelUpdate(
+                        title = existing.title,
+                        storeName = existing.storeName ?: parsed.extractedStoreName,
+                        destination = existing.destination,
+                        orderedDate = parsed.extractedOrderedDate ?: existing.orderedDate,
+                        userExpectedDateOverride = parsed.extractedExpectedDate ?: existing.userExpectedDateOverride,
+                        notes = existing.notes
+                    )
+                )
+            }
+            parsed.extractedStage?.let { stage ->
+                container.repository.markStageManually(id, stage)
+            }
+            val summary = listOfNotNull(
+                parsed.extractedStage?.displayLabel,
+                parsed.extractedExpectedDate?.let { "Expected ${Formatters.formatDateAbsolute(it)}" },
+                parsed.extractedOrderedDate?.let { "Ordered ${Formatters.formatDateAbsolute(it)}" }
+            ).joinToString(" · ")
+            _message.value = "Updated from browser: $summary"
+        }
+    }
+
     fun addParcel(
         rawInput: String,
         titleOverride: String,
         destinationText: String,
         expectedDateText: String,
         notes: String,
+        orderedDateText: String = "",
+        prefetchedParsed: ParsedLink? = null,
+        prefetchedCapability: ProviderCapability? = null,
+        prefetchedSnapshot: ProviderSnapshot? = null,
+        browserExtractedStage: ShipmentStage? = null,
         onAdded: (ParcelId, Boolean) -> Unit
     ) {
         viewModelScope.launch {
-            val parsed = resolveTrackingInput(rawInput)
+            val parsed = prefetchedParsed ?: resolveTrackingInput(rawInput)
             val trackingUrl = parsed.canonicalUrl ?: parsed.suggestedTrackingUrl ?: rawInput.trim()
             val destination = destinationText.trim().takeIf { it.isNotEmpty() }?.let { text ->
                 container.geoCatalog.resolve(GeoPlace(label = text))
-            }
+            } ?: prefetchedSnapshot?.destination
             val expectedDate = expectedDateText.trim().takeIf { it.isNotEmpty() }?.let {
                 runCatching { LocalDate.parse(it) }.getOrNull()
             } ?: parsed.extractedExpectedDate
+            val orderedDate = orderedDateText.trim().takeIf { it.isNotEmpty() }?.let {
+                runCatching { LocalDate.parse(it) }.getOrNull()
+            } ?: parsed.extractedOrderedDate
             val resolvedProvider = container.providerRegistry.resolve(
                 FetchRequest(
                     parcelId = ParcelId("probe"),
@@ -188,22 +305,53 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     trackingNumber = parsed.trackingNumber
                 )
             )
+            val effectiveCapability = prefetchedCapability
+                ?: if (parsed.isClosedEcosystem) ProviderCapability.MANUAL_ONLY else resolvedProvider.capability
+            val defaultTitle = prefetchedSnapshot?.storeName
+                ?: prefetchedSnapshot?.suggestedTitle
+                ?: parsed.suggestedTitle
+                ?: "Parcel"
             val draft = NewParcelDraft(
-                title = titleOverride.trim().ifEmpty { parsed.suggestedTitle ?: "Parcel" },
+                title = titleOverride.trim().ifEmpty { defaultTitle },
                 trackingUrl = trackingUrl,
                 canonicalUrl = parsed.canonicalUrl,
                 courierId = parsed.courierId,
                 trackingNumber = parsed.trackingNumber,
-                capability = if (parsed.isClosedEcosystem) ProviderCapability.MANUAL_ONLY else resolvedProvider.capability,
+                capability = effectiveCapability,
                 destination = destination,
                 userExpectedDateOverride = expectedDate,
                 notes = notes.trim().ifEmpty { null },
-                storeName = parsed.extractedStoreName,
-                initialStage = parsed.extractedStage ?: ShipmentStage.AWAITING_UPDATE
+                storeName = prefetchedSnapshot?.storeName ?: parsed.extractedStoreName,
+                initialStage = browserExtractedStage ?: parsed.extractedStage ?: ShipmentStage.AWAITING_UPDATE
             )
             when (val result = container.repository.addOrGetExisting(draft)) {
                 is AddResult.Created -> {
-                    if (!parsed.isClosedEcosystem && resolvedProvider.capability != ProviderCapability.MANUAL_ONLY) {
+                    if (prefetchedSnapshot != null) {
+                        val safeSnapshot = if (orderedDate != null && prefetchedSnapshot.orderedDate == null) {
+                            prefetchedSnapshot.copy(orderedDate = orderedDate)
+                        } else {
+                            prefetchedSnapshot
+                        }
+                        container.repository.applySyncResult(
+                            id = result.parcelId,
+                            capability = effectiveCapability,
+                            result = FetchResult.Updated(safeSnapshot),
+                            now = Clock.System.now()
+                        )
+                        notifyTodayIfNeeded()
+                    } else if (orderedDate != null) {
+                        container.repository.updateUserFields(
+                            id = result.parcelId,
+                            update = UserParcelUpdate(
+                                title = draft.title,
+                                storeName = draft.storeName,
+                                destination = draft.destination,
+                                orderedDate = orderedDate,
+                                userExpectedDateOverride = draft.userExpectedDateOverride,
+                                notes = draft.notes
+                            )
+                        )
+                    } else if (!parsed.isClosedEcosystem && effectiveCapability != ProviderCapability.MANUAL_ONLY) {
                         container.syncEngine.refreshParcel(result.parcelId, SyncTrigger.USER_ADD)
                         notifyTodayIfNeeded()
                     }

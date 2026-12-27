@@ -210,6 +210,14 @@ class MainActivity : ComponentActivity() {
                                     viewModel.updateParcel(parcel.id, title, storeName, dest, orderedIso, etaIso, notes)
                                 },
                                 searchCities = viewModel::searchCities,
+                                onBrowserSyncExtract = { pageUrl, visibleText ->
+                                    val parsed = viewModel.parseBrowserPageText(
+                                        pageUrl = pageUrl,
+                                        visibleText = visibleText,
+                                        fallbackUrl = parcel.canonicalUrl ?: parcel.trackingUrl
+                                    )
+                                    viewModel.applyBrowserExtractToParcel(parcel.id, parsed)
+                                },
                                 onDelete = {
                                     navController.popBackStack("home", inclusive = false)
                                     viewModel.deleteParcel(parcel.id)
@@ -268,11 +276,23 @@ class MainActivity : ComponentActivity() {
                         initialInput = addSheetPrefill,
                         defaultDestination = settings.defaultDestination,
                         parseInput = viewModel::parseInput,
-                        resolveInput = viewModel::resolveTrackingInput,
+                        previewFetch = viewModel::previewFetch,
+                        parseBrowserPageText = viewModel::parseBrowserPageText,
                         searchCities = viewModel::searchCities,
                         onDismiss = { showAddSheet = false },
-                        onSubmit = { raw, title, dest, eta, notes ->
-                            viewModel.addParcel(raw, title, dest, eta, notes) { parcelId, created ->
+                        onSubmit = { raw, title, dest, eta, notes, orderedIso, prefetchedParsed, prefetchedCap, prefetchedSnap, browserStage ->
+                            viewModel.addParcel(
+                                rawInput = raw,
+                                titleOverride = title,
+                                destinationText = dest,
+                                expectedDateText = eta,
+                                notes = notes,
+                                orderedDateText = orderedIso,
+                                prefetchedParsed = prefetchedParsed,
+                                prefetchedCapability = prefetchedCap,
+                                prefetchedSnapshot = prefetchedSnap,
+                                browserExtractedStage = browserStage
+                            ) { parcelId, created ->
                                 showAddSheet = false
                                 if (created && !hasNotifPerm && !settings.notificationPromptShown) {
                                     viewModel.updateSettings { it.copy(notificationPromptShown = true) }
