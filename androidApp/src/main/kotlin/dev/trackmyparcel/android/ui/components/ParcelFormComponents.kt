@@ -1,5 +1,10 @@
 package dev.trackmyparcel.android.ui.components
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,8 +30,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,24 +51,113 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.trackmyparcel.android.ocr.ScreenshotTextExtractor
 import dev.trackmyparcel.android.ui.theme.AppPalette
 import dev.trackmyparcel.core.model.CourierId
 import dev.trackmyparcel.core.model.ShipmentStage
 import dev.trackmyparcel.core.parser.CourierRule
+import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
+
+/**
+ * Opens Android's zero-permission Photo Picker, runs on-device ML Kit OCR via [ScreenshotTextExtractor],
+ * and delivers the extracted text to [onTextExtracted] so callers can reuse `DefaultTrackingLinkParser`.
+ */
+@Composable
+fun ScanScreenshotButton(
+    onTextExtracted: (String) -> Unit,
+    onError: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Scan screenshot",
+    textExtractor: suspend (Context, Uri) -> Result<String> = ScreenshotTextExtractor::extractText
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isScanning by remember { mutableStateOf(false) }
+
+    val pickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isScanning = true
+        scope.launch {
+            val result = textExtractor(context, uri)
+            isScanning = false
+            result.onSuccess { text ->
+                if (text.isBlank()) {
+                    onError("Couldn't read any text from that image — try a clearer order screenshot.")
+                } else {
+                    onTextExtracted(text)
+                }
+            }.onFailure { err ->
+                onError(
+                    err.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?.let { "Couldn't scan image: $it" }
+                        ?: "Couldn't scan that image — please try again."
+                )
+            }
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xFF6C7CFF).copy(alpha = 0.16f))
+            .border(1.dp, Color(0xFF93C5FD).copy(alpha = 0.32f), RoundedCornerShape(999.dp))
+            .clickable(enabled = !isScanning) {
+                pickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            .padding(horizontal = 16.dp)
+    ) {
+        if (isScanning) {
+            CircularProgressIndicator(
+                color = Color(0xFFBFDBFE),
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Reading screenshot...",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.ImageSearch,
+                contentDescription = null,
+                tint = Color(0xFFBFDBFE),
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+    }
+}
 
 /** Shared dark-glass date picker tile used by both AddParcelSheet and EditParcelBottomSheet. */
 @Composable

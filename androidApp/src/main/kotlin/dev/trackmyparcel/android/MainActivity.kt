@@ -219,6 +219,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel.updateParcel(parcel.id, title, storeName, trackingUrl, trackingNumber, courierId, stage, dest, orderedIso, etaIso, notes)
                                 },
                                 courierRules = remember { viewModel.allCourierRules() },
+                                parseInput = viewModel::parseInput,
                                 searchCities = viewModel::searchCities,
                                 onBrowserSyncExtract = { pageUrl, visibleText ->
                                     val parsed = viewModel.parseBrowserPageText(

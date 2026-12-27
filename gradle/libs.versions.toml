@@ -14,6 +14,7 @@ lifecycle = "2.8.7"
 composeBom = "2024.12.01"
 navigationCompose = "2.8.5"
 workManager = "2.10.0"
+mlkitText = "19.0.1"
 
 [libraries]
 # Kotlinx
@@ -48,6 +49,7 @@ androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "workManager" }
+mlkit-text-recognition = { module = "com.google.android.gms:play-services-mlkit-text-recognition", version.ref = "mlkitText" }
 
 # Test
 junit = { module = "junit:junit", version.ref = "junit" }

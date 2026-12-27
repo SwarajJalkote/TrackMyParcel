@@ -66,6 +66,7 @@ import dev.trackmyparcel.android.ui.components.DeliveryCompanySelector
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
 import dev.trackmyparcel.android.ui.components.ParcelDatePickerDialog
+import dev.trackmyparcel.android.ui.components.ScanScreenshotButton
 import dev.trackmyparcel.android.ui.theme.AppPalette
 import dev.trackmyparcel.core.model.CourierId
 import dev.trackmyparcel.core.model.GeoPlace
@@ -126,15 +127,24 @@ fun AddParcelSheet(
     var browserFoundData by remember(initialInput) { mutableStateOf(false) }
     var browserStage by remember(initialInput) { mutableStateOf<ShipmentStage?>(null) }
     var browserExtractedParsed by remember(initialInput) { mutableStateOf<ParsedLink?>(null) }
+    var ocrNote by remember(initialInput) { mutableStateOf<String?>(null) }
+    var ocrFoundData by remember(initialInput) { mutableStateOf(false) }
+    var skipPreviewForInput by remember(initialInput) { mutableStateOf<String?>(null) }
 
     val localParsed = remember(rawInput) { parseInput(rawInput) }
 
     // Create Flow: automatically fetch live details right after pasting/sharing a link or tracking ID.
     LaunchedEffect(rawInput) {
+        if (skipPreviewForInput != null && rawInput == skipPreviewForInput) {
+            skipPreviewForInput = null
+            return@LaunchedEffect
+        }
         browserNote = null
         browserFoundData = false
         browserStage = null
         browserExtractedParsed = null
+        ocrNote = null
+        ocrFoundData = false
         if (rawInput.isBlank()) {
             previewState = PreviewFetchState.Idle
             return@LaunchedEffect
@@ -243,6 +253,104 @@ fun AddParcelSheet(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            // On-device screenshot OCR (zero storage permissions, Photo Picker + ML Kit)
+            ScanScreenshotButton(
+                onTextExtracted = { text ->
+                    val parsed = parseInput(text)
+                    val detectedRef = parsed.canonicalUrl ?: parsed.suggestedTrackingUrl ?: parsed.trackingNumber
+                    val detectedUseful = parsed.courierId != CourierId.GENERIC ||
+                        parsed.trackingNumber != null ||
+                        parsed.canonicalUrl != null ||
+                        parsed.extractedExpectedDate != null ||
+                        parsed.extractedOrderedDate != null ||
+                        parsed.extractedStage != null
+
+                    if (!detectedUseful) {
+                        ocrFoundData = false
+                        ocrNote = "Couldn't find order details in that photo — enter manually below."
+                        showDetails = true
+                        return@ScanScreenshotButton
+                    }
+
+                    browserExtractedParsed = parsed
+                    if (parsed.courierId != CourierId.GENERIC && manualCourierOverride == null) {
+                        manualCourierOverride = parsed.courierId
+                    }
+                    if (customCompanyName.isBlank() && parsed.extractedStoreName != null) {
+                        customCompanyName = parsed.extractedStoreName!!
+                    }
+                    if (title.isBlank() && parsed.extractedStoreName != null) {
+                        title = parsed.extractedStoreName!!
+                    }
+                    parsed.extractedExpectedDate?.let { if (expectedDate == null) expectedDate = it }
+                    parsed.extractedOrderedDate?.let { if (orderedDate == null) orderedDate = it }
+                    parsed.extractedStage?.let { browserStage = it }
+
+                    if (rawInput.isBlank() && detectedRef != null) {
+                        skipPreviewForInput = detectedRef
+                        rawInput = detectedRef
+                    }
+                    ocrFoundData = true
+                    browserFoundData = true
+                    showDetails = true
+
+                    val summary = listOfNotNull(
+                        parsed.courierDisplayName.takeIf { parsed.courierId != CourierId.GENERIC },
+                        parsed.trackingNumber?.let { "#$it" },
+                        parsed.extractedStage?.displayLabel,
+                        parsed.extractedExpectedDate?.let { "ETA ${Formatters.formatDateAbsolute(it)}" },
+                        parsed.extractedOrderedDate?.let { "Ordered ${Formatters.formatDateAbsolute(it)}" }
+                    ).joinToString(" · ")
+                    ocrNote = if (summary.isNotEmpty()) {
+                        "Read from screenshot: $summary"
+                    } else {
+                        "Screenshot scanned — review the fields below."
+                    }
+                },
+                onError = { err ->
+                    ocrFoundData = false
+                    ocrNote = err
+                }
+            )
+
+            AnimatedVisibility(
+                visible = ocrNote != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (ocrFoundData) AppPalette.Emerald.copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        )
+                        .border(
+                            1.dp,
+                            if (ocrFoundData) AppPalette.Emerald.copy(alpha = 0.35f)
+                            else Color.White.copy(alpha = 0.08f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = if (ocrFoundData) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = if (ocrFoundData) AppPalette.Emerald else Color(0xFF93C5FD),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = ocrNote.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ocrFoundData) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             // Live Detection + Fetch status banner

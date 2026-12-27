@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -93,6 +94,7 @@ import dev.trackmyparcel.android.ui.components.DeliveryCompanySelector
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
 import dev.trackmyparcel.android.ui.components.ParcelDatePickerDialog
+import dev.trackmyparcel.android.ui.components.ScanScreenshotButton
 import dev.trackmyparcel.android.ui.components.StagePillSelector
 import dev.trackmyparcel.android.ui.components.parcelCardStyle
 import dev.trackmyparcel.android.ui.theme.AppPalette
@@ -102,6 +104,7 @@ import dev.trackmyparcel.core.model.Parcel
 import dev.trackmyparcel.core.model.ShipmentStage
 import dev.trackmyparcel.core.model.SyncError
 import dev.trackmyparcel.core.parser.CourierRule
+import dev.trackmyparcel.core.parser.ParsedLink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -139,6 +142,9 @@ fun ParcelDetailScreen(
         notes: String
     ) -> Unit,
     courierRules: List<CourierRule> = emptyList(),
+    parseInput: (String) -> ParsedLink = { raw ->
+        ParsedLink(raw, null, CourierId.GENERIC, "Other", null, null, 0f)
+    },
     searchCities: (String) -> List<GeoPlace> = { emptyList() },
     onBrowserSyncExtract: (pageUrl: String, visibleText: String) -> Unit = { _, _ -> },
     onDelete: () -> Unit
@@ -613,6 +619,7 @@ fun ParcelDetailScreen(
         EditParcelBottomSheet(
             parcel = parcel,
             courierRules = courierRules,
+            parseInput = parseInput,
             searchCities = searchCities,
             onDismiss = { showEditSheet = false },
             onSave = { title, storeName, trackingUrl, trackingNumber, courierId, stage, dest, orderedIso, expectedIso, notes ->
@@ -919,6 +926,7 @@ private fun JourneyStepRow(
 private fun EditParcelBottomSheet(
     parcel: Parcel,
     courierRules: List<CourierRule>,
+    parseInput: (String) -> ParsedLink,
     searchCities: (String) -> List<GeoPlace>,
     onDismiss: () -> Unit,
     onSave: (
@@ -948,6 +956,8 @@ private fun EditParcelBottomSheet(
 
     var showOrderedPicker by remember { mutableStateOf(false) }
     var showExpectedPicker by remember { mutableStateOf(false) }
+    var ocrNote by remember(parcel.id) { mutableStateOf<String?>(null) }
+    var ocrFoundData by remember(parcel.id) { mutableStateOf(false) }
 
     val citySuggestions = remember(destination) {
         if (destination.length >= 2) searchCities(destination) else emptyList()
@@ -986,6 +996,89 @@ private fun EditParcelBottomSheet(
             ) {
                 Text("Edit parcel", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
                 GlassCircleIconButton(Icons.Rounded.Close, contentDescription = "Close", onClick = onDismiss, size = 36.dp)
+            }
+
+            ScanScreenshotButton(
+                label = "Scan screenshot to autofill",
+                onTextExtracted = { text ->
+                    val parsed = parseInput(text)
+                    val updates = mutableListOf<String>()
+                    if (courierId == CourierId.GENERIC && parsed.courierId != CourierId.GENERIC) {
+                        courierId = parsed.courierId
+                        updates.add(parsed.courierDisplayName)
+                    }
+                    if (storeName.isBlank() && parsed.extractedStoreName != null) {
+                        storeName = parsed.extractedStoreName!!
+                        updates.add(storeName)
+                    }
+                    if (trackingUrl.isBlank()) {
+                        (parsed.canonicalUrl ?: parsed.suggestedTrackingUrl)?.let {
+                            trackingUrl = it
+                            updates.add("Link")
+                        }
+                    }
+                    if (trackingNumber.isBlank() && parsed.trackingNumber != null) {
+                        trackingNumber = parsed.trackingNumber!!
+                        updates.add("#${trackingNumber}")
+                    }
+                    parsed.extractedStage?.let {
+                        stage = it
+                        updates.add(it.displayLabel)
+                    }
+                    parsed.extractedExpectedDate?.let {
+                        expectedOverride = it
+                        updates.add("ETA ${Formatters.formatDateAbsolute(it)}")
+                    }
+                    if (orderedDate == null && parsed.extractedOrderedDate != null) {
+                        orderedDate = parsed.extractedOrderedDate
+                        updates.add("Ordered ${Formatters.formatDateAbsolute(parsed.extractedOrderedDate!!)}")
+                    }
+                    if (updates.isNotEmpty()) {
+                        ocrFoundData = true
+                        ocrNote = "Updated from screenshot: ${updates.joinToString(" · ")}"
+                    } else {
+                        ocrFoundData = false
+                        ocrNote = "No new order details found in that photo."
+                    }
+                },
+                onError = { err ->
+                    ocrFoundData = false
+                    ocrNote = err
+                }
+            )
+
+            AnimatedVisibility(visible = ocrNote != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (ocrFoundData) AppPalette.Emerald.copy(alpha = 0.14f)
+                            else Color.White.copy(alpha = 0.06f)
+                        )
+                        .border(
+                            1.dp,
+                            if (ocrFoundData) AppPalette.Emerald.copy(alpha = 0.35f)
+                            else Color.White.copy(alpha = 0.1f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = if (ocrFoundData) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = if (ocrFoundData) AppPalette.Emerald else Color(0xFF93C5FD),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = ocrNote.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ocrFoundData) Color.White else Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             OutlinedTextField(
