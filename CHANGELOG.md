@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **TrackMyParcel** from initial commit to `v1.0.0` are documented here.
+All notable changes to **TrackMyParcel** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.1.0] - 2026-12-27
@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 Major UX and merchant-compatibility update (`versionCode = 2`).
 
 ### Added
+- **On-device screenshot OCR (`Scan screenshot`):** Added zero-permission Android Photo Picker (`PickVisualMedia`) + unbundled Google Play Services ML Kit Text Recognition (`19.0.1`) in both **Add parcel** and **Edit parcel** sheets. Extracts courier, tracking/order ID, link, stage, expected date, and ordered date locally on-device by reusing `DefaultTrackingLinkParser.parse(...)` with no cloud upload or storage permissions (`d2f56a4`).
+- **Scrollable Home-Screen Widget:** Added a compact, scrollable Android app widget (`ParcelWidgetProvider` / `ParcelWidgetService`) matching the obsidian-indigo card design, displaying active parcels with tap-to-open and quick `+` add shortcut, refreshed automatically on sync (`f7528b0`).
+- **Full delivery-company & status pickers (Create & Edit):** Added shared `DeliveryCompanySelector` (searchable list of all configured couriers/stores plus **"Other"** custom company input), `StagePillSelector` (`Ordered`, `In transit`, `Out for delivery`, `Delivered`, `Cancelled`), and Material 3 `DatePickerDialog` tiles for Expected & Ordered dates in both **Add parcel** and **Edit parcel** (`f7528b0`).
+- **Editable tracking URL & ID + reactive route progress:** Extended `EditParcelBottomSheet` and `updateUserFields` to edit tracking URL, tracking/order ID, courier, status, and dates; updated `EtaEstimator.estimate(..., orderedDate)` so date-elapsed route progress reflects updated ordered dates and status changes immediately (`f7528b0`).
 - **Live fetch on paste (Create flow):** `AddParcelSheet` now resolves redirects and runs provider fetch automatically after pasting or sharing a link/ID — auto-populating Name, Destination, Expected date, and Ordered date before tapping `Track` (reusing the snapshot on save with no duplicate request) (`c7ca842`).
 - **Opt-in WebView browser sync (`Fetch via browser`):** Added sandboxed HTTPS-only `BrowserSyncDialog` for login-gated stores (Amazon, Tata 1mg, Flipkart, etc.) and failed auto-fetches. User signs in locally if needed and taps **`Read page`** to extract expected date, ordered date, and stage from visible text. Accessible from both `AddParcelSheet` and `ParcelDetailScreen` (`c7ca842`).
 - **Server-side HTTP redirect resolution (`RedirectResolver`):** Follows up to 5 HTTP `301/302/303/307/308` `Location` headers (`HEAD` with `GET` fallback) to unwrap opaque email click-trackers (e.g., SparkPost `sp-t1.mmtrkr.com` → `1mg.com/trackOrder?orderId=PO...`) and shorteners (`amzn.in`, `amzn.to`, `fkrt.it`, `myntr.it`, `bit.ly`, etc.) (`797c9cb`).
@@ -16,6 +20,9 @@ Major UX and merchant-compatibility update (`versionCode = 2`).
 - **Expanded search:** Consolidated filtering into `matchesParcelSearch(...)` covering `title`, `store_name`, `tracking_number`, `courier_id`, courier display name, `origin`, `current_location`, `destination`, and `notes` (`01706e0`).
 
 ### Changed
+- **Faster WebView browser sync:** Enabled persistent `CookieManager` flush, `LOAD_DEFAULT` caching, Back/Reload controls, and automatic page probing that highlights the emerald **`Apply`** action once order details are detected (`f7528b0`).
+- **Default auto-refresh interval:** Changed default background sync interval from shorter polling to **24 hours** (`f7528b0`).
+- **Themed Settings sheets & grouped `DATA & BACKUP`:** Replaced default Android dialogs for **Theme** (`System`/`Light`/`Dark` + Material You toggle) and **Check every** with obsidian-indigo `ModalBottomSheet`s, grouped `Export JSON backup` / `Import JSON backup` / `Clear all local data` into a formatted card, and switched About version text to read `versionName` dynamically (`f7528b0`).
 - **2-line Home card titles:** Allowed `maxLines = 2` with `heightIn(min = 176.dp)` so long `Product - Company` names display completely (`01706e0`).
 - **Launcher label wrapping:** Updated `app_name` to `Track My Parcel` so it wraps cleanly on word boundaries (`01706e0`).
 - **Closed-ecosystem status UI:** Routed closed-ecosystem merchants directly to `ManualOnlyProvider` with calm *In {Merchant} app* / *Tracked in {Merchant} app* cards instead of false `Couldn't auto-fetch` errors (`01706e0`).
