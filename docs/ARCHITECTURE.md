@@ -833,9 +833,10 @@ flowchart LR
 10. **Redirect preservation & Add live-sync fix (`Fixed`):** Preserved `extractedOrderedDate` / `extractedStoreName` across HTTP redirects in `MainViewModel.resolveTrackingInput`, and ensured `addParcel` still triggers live sync when `orderedDate` is provided without a prefetched snapshot.
 11. **Notification controls & action button (`Implemented`):** Added centralized offline-safe `NotificationDispatcher` wiring `notifyDelaysAndErrors` and `notifyDelivered` to the `DELIVERY_UPDATES` channel (deduplicated via `last_notified_stage`), added a **Daily check time** `TimePicker` bottom sheet in `SettingsScreen`, and added an inline **Mark delivered** action button backed by `NotificationActionReceiver` (`goAsync()`).
 12. **Widget modernization & `goAsync()` threading (`Implemented`):** Replaced `runBlocking` + deprecated `RemoteViewsService` / `setRemoteAdapter(Int, Intent)` / `notifyAppWidgetViewDataChanged` with `goAsync()` + `Dispatchers.IO` and API 31+ `RemoteViews.RemoteCollectionItems` (capped at 25 items).
+13. **Android JVM unit tests (`Implemented`):** Added JUnit 4 tests under `androidApp/src/test/` covering `Formatters`, `formatTimeLabel`, and `matchesParcelSearch`.
 
 ### Remaining (Requires User Input / Later Milestone)
 - **Production release signing keystore:** Configure gitignored `keystore.properties` (or GitHub Actions secrets once quota resets) before distributing publicly.
-- **Android tests:** Add unit/instrumented tests under `:androidApp` (UI, `WorkManager`, notifications).
+- **Android instrumented / Compose tests:** Add `androidTest` coverage for UI flows, `WorkManager`, and notifications.
 - **FOSS / de-Googled build option:** Gate `play-services-mlkit-text-recognition` into a separate flavor or document it if pursuing F-Droid distribution.
 - **Optional future extraction path:** Manual `.eml` order-confirmation import.

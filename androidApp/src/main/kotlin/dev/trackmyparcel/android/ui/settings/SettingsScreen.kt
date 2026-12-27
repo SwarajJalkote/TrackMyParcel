@@ -624,7 +624,7 @@ private fun OptionSheetRow(
     }
 }
 
-private fun formatTimeLabel(hour: Int, minute: Int, is24Hour: Boolean): String {
+internal fun formatTimeLabel(hour: Int, minute: Int, is24Hour: Boolean): String {
     val mm = minute.toString().padStart(2, '0')
     return if (is24Hour) {
         "${hour.toString().padStart(2, '0')}:$mm"
