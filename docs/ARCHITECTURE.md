@@ -792,7 +792,7 @@ flowchart LR
 - **Barcode / QR Scanner** (optional Camera permission on-demand) to add shipments from printed labels.
 - **Carrier Rule Auto-Updates** (opt-in fetch of signed `courier_rules.json` from GitHub Releases so broken regexes fix without app updates).
 - **Holiday Calendar Integration** (country-specific public holidays in `EtaEstimator`).
-- **Home Screen Widgets** *(implemented for Android in `v1.1.0` via `ParcelWidgetProvider` / `ParcelWidgetService` — scrollable active parcels list with quick `+` add shortcut)*.
+- **Home Screen Widgets** *(implemented for Android in `v1.1.0` via `ParcelWidgetProvider` with `RemoteViews.RemoteCollectionItems` — scrollable active parcels list with quick `+` add shortcut)*.
 - **CSV / Archive Analytics** (average carrier speed, % early vs late per courier).
 
 ---
@@ -829,10 +829,10 @@ flowchart LR
 6. **Code cleanup (`Implemented`):** Removed unused `CurvedHeroRouteCanvas` helper from `VisualComponents.kt`.
 7. **Opt-in WebView browser sync (`Implemented`):** Added sandboxed HTTPS-only `BrowserSyncDialog` with persistent `CookieManager` cookies, Back/Reload controls, and automatic page probing (`Read page` → `Apply`) for login-gated stores.
 8. **On-device screenshot OCR (`Implemented`):** Added zero-permission Photo Picker + unbundled Play Services ML Kit Text Recognition (`ScreenshotTextExtractor`) in both Add and Edit sheets.
-9. **Scrollable Home-Screen Widget (`Implemented`):** Added `ParcelWidgetProvider` / `ParcelWidgetService` displaying active parcels with tap-to-open and quick `+` add shortcut, refreshed across all parcel mutations in `MainViewModel` and `ParcelSyncWorker`.
+9. **Scrollable Home-Screen Widget (`Implemented`):** Added `ParcelWidgetProvider` displaying active parcels with tap-to-open and quick `+` add shortcut, refreshed across all parcel mutations in `MainViewModel` and `ParcelSyncWorker`.
 10. **Redirect preservation & Add live-sync fix (`Fixed`):** Preserved `extractedOrderedDate` / `extractedStoreName` across HTTP redirects in `MainViewModel.resolveTrackingInput`, and ensured `addParcel` still triggers live sync when `orderedDate` is provided without a prefetched snapshot.
 11. **Notification controls & action button (`Implemented`):** Added centralized offline-safe `NotificationDispatcher` wiring `notifyDelaysAndErrors` and `notifyDelivered` to the `DELIVERY_UPDATES` channel (deduplicated via `last_notified_stage`), added a **Daily check time** `TimePicker` bottom sheet in `SettingsScreen`, and added an inline **Mark delivered** action button backed by `NotificationActionReceiver` (`goAsync()`).
-12. **Widget `goAsync()` threading (`Implemented`):** Replaced `runBlocking` in `ParcelWidgetProvider.onUpdate` with `goAsync()` + `Dispatchers.IO`.
+12. **Widget modernization & `goAsync()` threading (`Implemented`):** Replaced `runBlocking` + deprecated `RemoteViewsService` / `setRemoteAdapter(Int, Intent)` / `notifyAppWidgetViewDataChanged` with `goAsync()` + `Dispatchers.IO` and API 31+ `RemoteViews.RemoteCollectionItems` (capped at 25 items).
 
 ### Remaining (Requires User Input / Later Milestone)
 - **Production release signing keystore:** Configure gitignored `keystore.properties` (or GitHub Actions secrets once quota resets) before distributing publicly.

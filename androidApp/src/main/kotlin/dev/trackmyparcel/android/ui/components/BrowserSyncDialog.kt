@@ -236,7 +236,6 @@ fun BrowserSyncDialog(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            databaseEnabled = true
                             cacheMode = WebSettings.LOAD_DEFAULT
                             loadsImagesAutomatically = true
                             allowFileAccess = false
