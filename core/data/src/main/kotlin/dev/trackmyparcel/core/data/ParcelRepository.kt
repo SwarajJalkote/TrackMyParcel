@@ -60,7 +60,9 @@ data class UserParcelUpdate(
     val title: String,
     val destination: GeoPlace?,
     val userExpectedDateOverride: LocalDate?,
-    val notes: String?
+    val notes: String?,
+    val storeName: String? = null,
+    val orderedDate: LocalDate? = null
 )
 
 data class ImportSummary(
@@ -218,7 +220,9 @@ class SqlDelightParcelRepository(
     override suspend fun updateUserFields(id: ParcelId, update: UserParcelUpdate) = withContext(ioDispatcher) {
         queries.updateUserFields(
             title = update.title.trim().ifEmpty { "Parcel" },
+            store_name = update.storeName?.trim()?.ifEmpty { null },
             destination_json = update.destination?.let { json.encodeToString(it) },
+            ordered_date = update.orderedDate?.toString(),
             user_expected_date_override = update.userExpectedDateOverride?.toString(),
             notes = update.notes?.trim()?.ifEmpty { null },
             updated_at = clock.now().toEpochMilliseconds(),

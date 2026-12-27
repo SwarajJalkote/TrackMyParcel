@@ -206,9 +206,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenUrl = { url -> openHttpsUrl(url) },
                                 onFixTracking = { navController.navigate("fix/${parcel.id.value}") },
                                 onMarkStage = { stage -> viewModel.markStage(parcel.id, stage) },
-                                onUpdateUserFields = { title, dest, eta, notes ->
-                                    viewModel.updateParcel(parcel.id, title, dest, eta, notes)
+                                onUpdateUserFields = { title, storeName, dest, orderedIso, etaIso, notes ->
+                                    viewModel.updateParcel(parcel.id, title, storeName, dest, orderedIso, etaIso, notes)
                                 },
+                                searchCities = viewModel::searchCities,
                                 onDelete = {
                                     navController.popBackStack("home", inclusive = false)
                                     viewModel.deleteParcel(parcel.id)

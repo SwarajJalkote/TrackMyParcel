@@ -82,7 +82,9 @@ INSERT INTO parcels(
 updateUserFields:
 UPDATE parcels
 SET title = ?,
+    store_name = ?,
     destination_json = ?,
+    ordered_date = ?,
     user_expected_date_override = ?,
     notes = ?,
     updated_at = ?

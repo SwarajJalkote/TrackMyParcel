@@ -17,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,9 +38,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
@@ -47,12 +51,19 @@ import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,13 +90,20 @@ import androidx.compose.ui.unit.sp
 import dev.trackmyparcel.android.ui.Formatters
 import dev.trackmyparcel.android.ui.components.CardTruckRouteBar
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
+import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
 import dev.trackmyparcel.android.ui.components.parcelCardStyle
 import dev.trackmyparcel.android.ui.theme.AppPalette
+import dev.trackmyparcel.core.model.GeoPlace
 import dev.trackmyparcel.core.model.Parcel
 import dev.trackmyparcel.core.model.ShipmentStage
 import dev.trackmyparcel.core.model.SyncError
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
 
 private enum class StepState { COMPLETED, ACTIVE, UPCOMING }
 
@@ -108,7 +126,15 @@ fun ParcelDetailScreen(
     onOpenUrl: (String) -> Unit,
     onFixTracking: () -> Unit,
     onMarkStage: (ShipmentStage) -> Unit,
-    onUpdateUserFields: (title: String, destination: String, expectedIso: String, notes: String) -> Unit,
+    onUpdateUserFields: (
+        title: String,
+        storeName: String,
+        destination: String,
+        orderedIso: String,
+        expectedIso: String,
+        notes: String
+    ) -> Unit,
+    searchCities: (String) -> List<GeoPlace> = { emptyList() },
     onDelete: () -> Unit
 ) {
     val context = LocalContext.current
@@ -121,6 +147,7 @@ fun ParcelDetailScreen(
 
     val style = parcelCardStyle(parcel)
     var copied by remember { mutableStateOf(false) }
+    var showEditSheet by remember { mutableStateOf(false) }
     var showConfirmSheet by remember { mutableStateOf(false) }
 
     // Staggered `.rise` entrances matching HTML (0ms, 80ms, 140ms, 200ms)
@@ -189,6 +216,11 @@ fun ParcelDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
+                GlassCircleIconButton(
+                    icon = Icons.Rounded.Edit,
+                    contentDescription = "Edit parcel",
+                    onClick = { showEditSheet = true }
+                )
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Share,
                     contentDescription = "Share tracking link",
@@ -527,6 +559,19 @@ fun ParcelDetailScreen(
         }
     }
 
+    // Edit parcel bottom sheet matching AddParcelSheet design philosophy
+    if (showEditSheet) {
+        EditParcelBottomSheet(
+            parcel = parcel,
+            searchCities = searchCities,
+            onDismiss = { showEditSheet = false },
+            onSave = { title, storeName, dest, orderedIso, expectedIso, notes ->
+                showEditSheet = false
+                onUpdateUserFields(title, storeName, dest, orderedIso, expectedIso, notes)
+            }
+        )
+    }
+
     // Bottom-sheet remove confirmation matching HTML `#confirm`
     if (showConfirmSheet) {
         ModalBottomSheet(
@@ -804,5 +849,315 @@ private fun JourneyStepRow(
                 color = Color.White.copy(alpha = if (step.state == StepState.UPCOMING) 0.9f else 0.5f)
             )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditParcelBottomSheet(
+    parcel: Parcel,
+    searchCities: (String) -> List<GeoPlace>,
+    onDismiss: () -> Unit,
+    onSave: (
+        title: String,
+        storeName: String,
+        destination: String,
+        orderedIso: String,
+        expectedIso: String,
+        notes: String
+    ) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var title by remember(parcel.id) { mutableStateOf(parcel.title) }
+    var storeName by remember(parcel.id) { mutableStateOf(parcel.storeName.orEmpty()) }
+    var destination by remember(parcel.id) { mutableStateOf(parcel.destination?.label.orEmpty()) }
+    var notes by remember(parcel.id) { mutableStateOf(parcel.notes.orEmpty()) }
+    var orderedDate by remember(parcel.id) { mutableStateOf(parcel.orderedDate) }
+    var expectedOverride by remember(parcel.id) { mutableStateOf(parcel.userExpectedDateOverride) }
+
+    var showOrderedPicker by remember { mutableStateOf(false) }
+    var showExpectedPicker by remember { mutableStateOf(false) }
+
+    val citySuggestions = remember(destination) {
+        if (destination.length >= 2) searchCities(destination) else emptyList()
+    }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+        focusedContainerColor = Color.White.copy(alpha = 0.09f),
+        unfocusedBorderColor = Color.White.copy(alpha = 0.09f),
+        focusedBorderColor = AppPalette.BrandVioletLight,
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedLabelColor = Color(0xFFAEB8FF),
+        unfocusedLabelColor = Color.White.copy(alpha = 0.55f)
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Color(0xFF15161F),
+        contentColor = Color.White
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Edit parcel",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                GlassCircleIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    onClick = onDismiss,
+                    size = 36.dp
+                )
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Product name") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = storeName,
+                onValueChange = { storeName = it },
+                label = { Text("Company / store (optional)") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Side-by-side glass date picker tiles
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                DatePickerTile(
+                    label = "Expected date",
+                    valueText = expectedOverride?.let { Formatters.formatDateAbsolute(it) }
+                        ?: parcel.carrierExpectedDate?.let { "Auto: ${Formatters.formatDateAbsolute(it)}" }
+                        ?: "Set date",
+                    hasValue = expectedOverride != null,
+                    onClick = { showExpectedPicker = true },
+                    onClear = { expectedOverride = null },
+                    modifier = Modifier.weight(1f)
+                )
+                DatePickerTile(
+                    label = "Ordered date",
+                    valueText = orderedDate?.let { Formatters.formatDateAbsolute(it) } ?: "Set date",
+                    hasValue = orderedDate != null,
+                    onClick = { showOrderedPicker = true },
+                    onClear = { orderedDate = null },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            OutlinedTextField(
+                value = destination,
+                onValueChange = { destination = it },
+                label = { Text("Destination city") },
+                placeholder = { Text("e.g., Pune, IN") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            AnimatedVisibility(visible = citySuggestions.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    citySuggestions.take(4).forEach { suggestion ->
+                        AssistChip(
+                            onClick = { destination = suggestion.label },
+                            label = { Text(suggestion.label) },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Notes (optional)") },
+                maxLines = 2,
+                shape = RoundedCornerShape(18.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(0.78f)
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onDismiss)
+                ) {
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White
+                    )
+                }
+                GradientPrimaryButton(
+                    text = "Save",
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onSave(
+                            title,
+                            storeName,
+                            destination,
+                            orderedDate?.toString().orEmpty(),
+                            expectedOverride?.toString().orEmpty(),
+                            notes
+                        )
+                    },
+                    modifier = Modifier.weight(1.22f)
+                )
+            }
+        }
+    }
+
+    if (showExpectedPicker) {
+        val initialMillis = (expectedOverride ?: parcel.carrierExpectedDate)
+            ?.atStartOfDayIn(TimeZone.UTC)
+            ?.toEpochMilliseconds()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showExpectedPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        expectedOverride = Instant.fromEpochMilliseconds(millis)
+                            .toLocalDateTime(TimeZone.UTC).date
+                    }
+                    showExpectedPicker = false
+                }) {
+                    Text("Set")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExpectedPicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showOrderedPicker) {
+        val initialMillis = orderedDate
+            ?.atStartOfDayIn(TimeZone.UTC)
+            ?.toEpochMilliseconds()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showOrderedPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        orderedDate = Instant.fromEpochMilliseconds(millis)
+                            .toLocalDateTime(TimeZone.UTC).date
+                    }
+                    showOrderedPicker = false
+                }) {
+                    Text("Set")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOrderedPicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+@Composable
+private fun DatePickerTile(
+    label: String,
+    valueText: String,
+    hasValue: Boolean,
+    onClick: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = Color.White.copy(alpha = 0.55f)
+            )
+            if (hasValue) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear $label",
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clickable(onClick = onClear)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.CalendarToday,
+                    contentDescription = null,
+                    tint = Color(0xFFAEB8FF),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = if (hasValue) Color.White else Color.White.copy(alpha = 0.72f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

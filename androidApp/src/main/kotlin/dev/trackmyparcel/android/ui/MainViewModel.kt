@@ -220,13 +220,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun updateParcel(
         id: ParcelId,
         title: String,
+        storeName: String,
         destinationText: String,
+        orderedDateText: String,
         expectedDateText: String,
         notes: String
     ) {
         viewModelScope.launch {
             val destination = destinationText.trim().takeIf { it.isNotEmpty() }?.let {
                 container.geoCatalog.resolve(GeoPlace(label = it))
+            }
+            val orderedDate = orderedDateText.trim().takeIf { it.isNotEmpty() }?.let {
+                runCatching { LocalDate.parse(it) }.getOrNull()
             }
             val expectedDate = expectedDateText.trim().takeIf { it.isNotEmpty() }?.let {
                 runCatching { LocalDate.parse(it) }.getOrNull()
@@ -235,7 +240,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 id,
                 UserParcelUpdate(
                     title = title,
+                    storeName = storeName,
                     destination = destination,
+                    orderedDate = orderedDate,
                     userExpectedDateOverride = expectedDate,
                     notes = notes.trim().ifEmpty { null }
                 )
