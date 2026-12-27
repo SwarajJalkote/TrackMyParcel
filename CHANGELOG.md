@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 Major UX and merchant-compatibility update (`versionCode = 2`).
 
 ### Added
+- **Notification controls & inline `Mark delivered` action:** Added centralized offline-safe `NotificationDispatcher` wiring `notifyDelaysAndErrors` and `notifyDelivered` to the `DELIVERY_UPDATES` channel (deduplicated via `last_notified_stage`), added a **Daily check time** `TimePicker` bottom sheet in Settings (respecting 12/24h format), and added an inline **Mark delivered** action button on single-parcel delivering-today notifications backed by `NotificationActionReceiver` (`70cdce3`).
+- **Android JVM unit tests:** Added JUnit 4 unit tests under `androidApp/src/test/` covering `Formatters`, `formatTimeLabel`, and `matchesParcelSearch` (`3113014`).
 - **On-device screenshot OCR (`Scan screenshot`):** Added zero-permission Android Photo Picker (`PickVisualMedia`) + unbundled Google Play Services ML Kit Text Recognition (`19.0.1`) in both **Add parcel** and **Edit parcel** sheets. Extracts courier, tracking/order ID, link, stage, expected date, and ordered date locally on-device by reusing `DefaultTrackingLinkParser.parse(...)` with no cloud upload or storage permissions (`d2f56a4`).
 - **Scrollable Home-Screen Widget:** Added a compact, scrollable Android app widget (`ParcelWidgetProvider` / `ParcelWidgetService`) matching the obsidian-indigo card design, displaying active parcels with tap-to-open and quick `+` add shortcut, refreshed automatically on sync (`f7528b0`).
 - **Full delivery-company & status pickers (Create & Edit):** Added shared `DeliveryCompanySelector` (searchable list of all configured couriers/stores plus **"Other"** custom company input), `StagePillSelector` (`Ordered`, `In transit`, `Out for delivery`, `Delivered`, `Cancelled`), and Material 3 `DatePickerDialog` tiles for Expected & Ordered dates in both **Add parcel** and **Edit parcel** (`f7528b0`).
@@ -20,6 +22,7 @@ Major UX and merchant-compatibility update (`versionCode = 2`).
 - **Expanded search:** Consolidated filtering into `matchesParcelSearch(...)` covering `title`, `store_name`, `tracking_number`, `courier_id`, courier display name, `origin`, `current_location`, `destination`, and `notes` (`01706e0`).
 
 ### Changed
+- **Modernized Home-Screen Widget & WebView cleanup:** Replaced `runBlocking` + deprecated `RemoteViewsService` / `setRemoteAdapter(Int, Intent)` / `notifyAppWidgetViewDataChanged` with `goAsync()` + `Dispatchers.IO` and API 31+ `RemoteViews.RemoteCollectionItems` (capped at 25 items), removed deprecated `WebSettings.databaseEnabled`, and refreshed the widget across all parcel mutations (`70cdce3`, `b75dd69`).
 - **Faster WebView browser sync:** Enabled persistent `CookieManager` flush, `LOAD_DEFAULT` caching, Back/Reload controls, and automatic page probing that highlights the emerald **`Apply`** action once order details are detected (`f7528b0`).
 - **Default auto-refresh interval:** Changed default background sync interval from shorter polling to **24 hours** (`f7528b0`).
 - **Themed Settings sheets & grouped `DATA & BACKUP`:** Replaced default Android dialogs for **Theme** (`System`/`Light`/`Dark` + Material You toggle) and **Check every** with obsidian-indigo `ModalBottomSheet`s, grouped `Export JSON backup` / `Import JSON backup` / `Clear all local data` into a formatted card, and switched About version text to read `versionName` dynamically (`f7528b0`).
@@ -29,6 +32,7 @@ Major UX and merchant-compatibility update (`versionCode = 2`).
 - **Removed unused helper:** Deleted unused `CurvedHeroRouteCanvas` from `VisualComponents.kt` (`01706e0`).
 
 ### Fixed
+- **Redirect metadata preservation & Add live-sync fix:** Preserved `extractedOrderedDate` and `extractedStoreName` across HTTP redirects in `MainViewModel.resolveTrackingInput`, and fixed `addParcel` so live sync still runs when `orderedDate` is provided without a prefetched snapshot (`70cdce3`).
 - **Black screen on parcel removal:** Fixed double `popBackStack()` bug caused by `DisposableEffect` on `ParcelDetailScreen`; removing now smoothly returns to Home once with a real Snackbar **Undo** backed by `ParcelRepository.restore(...)` (`01706e0`).
 - **Amazon `/gp/r.html` email redirect unwrapping:** Added `unwrapRedirectUrl(...)` (decoding `u`/`url`/`target`/`redirect` params) and stripped `vt` tokens so `/gp/r.html?...&U=...` resolves cleanly to `https://amazon.in/progress-tracker/package?orderId=...` (`f216149`).
 - **Amazon `/d/` shortlink false order ID:** Stopped matching `/d/<shortcode>` as a tracking ID so embedded `404-xxxxxxx-xxxxxxx` order IDs win (`01706e0`).
