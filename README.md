@@ -12,14 +12,14 @@ Open-source, local-first parcel tracking app for **Android 14+ (`minSdk = 34`)**
 | :---: | :---: | :---: | :---: | :---: |
 | <img src="docs/assets/home.png" alt="Home screen" width="180" /> | <img src="docs/assets/detail.png" alt="Live tracking screen" width="180" /> | <img src="docs/assets/add-parcel.png" alt="Add parcel sheet" width="180" /> | <img src="docs/assets/settings.png" alt="Settings screen" width="180" /> | <img src="docs/assets/share.png" alt="Share tracking link" width="180" /> |
 
-## Download (v1.0.0)
+## Download (v1.1.0)
 Grab the latest APK directly from [`releases/`](releases/README.md):
-- **[TrackMyParcel-v1.0.0.apk](releases/v1.0.0/TrackMyParcel-v1.0.0.apk)** (`3.3 MB`, Android 14 / API 34+, `dev.trackmyparcel.android`)
-- Checksum: [`releases/v1.0.0/SHA256SUMS.txt`](releases/v1.0.0/SHA256SUMS.txt)
+- **[TrackMyParcel-v1.1.0.apk](releases/v1.1.0/TrackMyParcel-v1.1.0.apk)** (`3.7 MB`, Android 14 / API 34+, `dev.trackmyparcel.android`)
+- Checksum: [`releases/v1.1.0/SHA256SUMS.txt`](releases/v1.1.0/SHA256SUMS.txt)
 - Full history: [`CHANGELOG.md`](CHANGELOG.md)
 
 ```bash
-cd releases/v1.0.0 && shasum -a 256 -c SHA256SUMS.txt
+cd releases/v1.1.0 && shasum -a 256 -c SHA256SUMS.txt
 ```
 
 > Release APKs are temporarily stored under `releases/<tag>/` until GitHub Actions quota resets. See [`releases/README.md`](releases/README.md) for signing details (rebuilds without `keystore.properties` use the local debug key for sideloading/testing).

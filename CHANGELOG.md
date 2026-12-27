@@ -3,6 +3,31 @@
 All notable changes to **TrackMyParcel** from initial commit to `v1.0.0` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-27
+
+Major UX and merchant-compatibility update (`versionCode = 2`).
+
+### Added
+- **Live fetch on paste (Create flow):** `AddParcelSheet` now resolves redirects and runs provider fetch automatically after pasting or sharing a link/ID — auto-populating Name, Destination, Expected date, and Ordered date before tapping `Track` (reusing the snapshot on save with no duplicate request) (`c7ca842`).
+- **Opt-in WebView browser sync (`Fetch via browser`):** Added sandboxed HTTPS-only `BrowserSyncDialog` for login-gated stores (Amazon, Tata 1mg, Flipkart, etc.) and failed auto-fetches. User signs in locally if needed and taps **`Read page`** to extract expected date, ordered date, and stage from visible text. Accessible from both `AddParcelSheet` and `ParcelDetailScreen` (`c7ca842`).
+- **Server-side HTTP redirect resolution (`RedirectResolver`):** Follows up to 5 HTTP `301/302/303/307/308` `Location` headers (`HEAD` with `GET` fallback) to unwrap opaque email click-trackers (e.g., SparkPost `sp-t1.mmtrkr.com` → `1mg.com/trackOrder?orderId=PO...`) and shorteners (`amzn.in`, `amzn.to`, `fkrt.it`, `myntr.it`, `bit.ly`, etc.) (`797c9cb`).
+- **Amazon, Tata 1mg & 20+ self-delivery / closed-ecosystem merchants:** Added `isClosedEcosystem` rules and keyword detection in `courier_rules.json` (Amazon India/Global, Tata 1mg, Flipkart, Myntra, Ajio, Nykaa, Meesho, PharmEasy, JioMart, FirstCry, Apple, Croma, Reliance Digital, BigBasket, Blinkit, Zepto, IKEA, Decathlon, Purplle, Lenskart, Zara, H&M, Shopify Shop). Extracts order IDs (`404-...`, `PO\d{12,18}`, `1MG...`), dates, and stages directly from noisy share-sheet text (`01706e0`, `797c9cb`).
+- **Floating Edit FAB & `Edit parcel` sheet:** Added a bottom-right glowing Edit FAB on `ParcelDetailScreen` opening a dark `EditParcelBottomSheet` with Product name, Company/store, dark Material 3 `DatePickerDialog` tiles for Expected & Ordered dates, Destination autocomplete, and Notes (`0fd88eb`, `a1225b6`).
+- **Expanded search:** Consolidated filtering into `matchesParcelSearch(...)` covering `title`, `store_name`, `tracking_number`, `courier_id`, courier display name, `origin`, `current_location`, `destination`, and `notes` (`01706e0`).
+
+### Changed
+- **2-line Home card titles:** Allowed `maxLines = 2` with `heightIn(min = 176.dp)` so long `Product - Company` names display completely (`01706e0`).
+- **Launcher label wrapping:** Updated `app_name` to `Track My Parcel` so it wraps cleanly on word boundaries (`01706e0`).
+- **Closed-ecosystem status UI:** Routed closed-ecosystem merchants directly to `ManualOnlyProvider` with calm *In {Merchant} app* / *Tracked in {Merchant} app* cards instead of false `Couldn't auto-fetch` errors (`01706e0`).
+- **Removed unused helper:** Deleted unused `CurvedHeroRouteCanvas` from `VisualComponents.kt` (`01706e0`).
+
+### Fixed
+- **Black screen on parcel removal:** Fixed double `popBackStack()` bug caused by `DisposableEffect` on `ParcelDetailScreen`; removing now smoothly returns to Home once with a real Snackbar **Undo** backed by `ParcelRepository.restore(...)` (`01706e0`).
+- **Amazon `/gp/r.html` email redirect unwrapping:** Added `unwrapRedirectUrl(...)` (decoding `u`/`url`/`target`/`redirect` params) and stripped `vt` tokens so `/gp/r.html?...&U=...` resolves cleanly to `https://amazon.in/progress-tracker/package?orderId=...` (`f216149`).
+- **Amazon `/d/` shortlink false order ID:** Stopped matching `/d/<shortcode>` as a tracking ID so embedded `404-xxxxxxx-xxxxxxx` order IDs win (`01706e0`).
+- **Stale Add sheet state:** Keyed form state on `initialInput` so dates from previous shared links never leak into a new share (`f216149`).
+- **Detection banner checkmark on empty browser read:** Switched to `browserFoundData` so pages without an ETA stay on the info icon (`c7ca842`).
+
 ## [1.0.0] - 2026-12-26
 
 First complete open-source, local-first Android release (`dev.trackmyparcel.android`, Android 14+ / API 34+).
@@ -71,4 +96,5 @@ First complete open-source, local-first Android release (`dev.trackmyparcel.andr
 | `92a86a2` – `687b15d` | Minified `v1.0.0` release APK archived under `releases/v1.0.0/` + unified app icons |
 | `f43d23e` – `b9e96d2` | Complete `README.md`, SVG logo, and live screenshots |
 
+[1.1.0]: https://github.com/SwarajJalkote/TrackMyParcel/releases/tag/v1.1.0
 [1.0.0]: https://github.com/SwarajJalkote/TrackMyParcel/releases/tag/v1.0.0
