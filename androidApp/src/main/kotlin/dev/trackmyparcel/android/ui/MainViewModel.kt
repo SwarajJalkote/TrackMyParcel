@@ -137,6 +137,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun courierDisplayName(courierId: dev.trackmyparcel.core.model.CourierId): String =
         container.linkParser.courierDisplayName(courierId)
 
+    fun allCourierRules(): List<dev.trackmyparcel.core.parser.CourierRule> =
+        container.linkParser.allCouriers()
+
     fun isClosedEcosystem(courierId: dev.trackmyparcel.core.model.CourierId): Boolean =
         container.linkParser.isClosedEcosystem(courierId)
 
@@ -145,6 +148,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             isRefreshing.value = true
             runCatching {
                 container.syncEngine.refreshActiveParcels(SyncTrigger.APP_OPEN)
+                dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
                 notifyTodayIfNeeded()
             }
             isRefreshing.value = false
@@ -157,6 +161,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val report = runCatching {
                 container.syncEngine.refreshActiveParcels(SyncTrigger.USER_PULL)
             }.getOrNull()
+            dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
             notifyTodayIfNeeded()
             isRefreshing.value = false
             if (report != null) {
@@ -279,6 +284,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         expectedDateText: String,
         notes: String,
         orderedDateText: String = "",
+        overrideCourierId: dev.trackmyparcel.core.model.CourierId? = null,
+        overrideStoreName: String? = null,
         prefetchedParsed: ParsedLink? = null,
         prefetchedCapability: ProviderCapability? = null,
         prefetchedSnapshot: ProviderSnapshot? = null,
@@ -287,6 +294,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     ) {
         viewModelScope.launch {
             val parsed = prefetchedParsed ?: resolveTrackingInput(rawInput)
+            val effectiveCourierId = overrideCourierId ?: parsed.courierId
             val trackingUrl = parsed.canonicalUrl ?: parsed.suggestedTrackingUrl ?: rawInput.trim()
             val destination = destinationText.trim().takeIf { it.isNotEmpty() }?.let { text ->
                 container.geoCatalog.resolve(GeoPlace(label = text))
@@ -300,14 +308,19 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val resolvedProvider = container.providerRegistry.resolve(
                 FetchRequest(
                     parcelId = ParcelId("probe"),
-                    courierId = parsed.courierId,
+                    courierId = effectiveCourierId,
                     canonicalUrl = parsed.canonicalUrl,
                     trackingNumber = parsed.trackingNumber
                 )
             )
-            val effectiveCapability = prefetchedCapability
-                ?: if (parsed.isClosedEcosystem) ProviderCapability.MANUAL_ONLY else resolvedProvider.capability
+            val effectiveCapability = if (overrideCourierId == dev.trackmyparcel.core.model.CourierId.GENERIC) {
+                ProviderCapability.MANUAL_ONLY
+            } else {
+                prefetchedCapability
+                    ?: if (parsed.isClosedEcosystem) ProviderCapability.MANUAL_ONLY else resolvedProvider.capability
+            }
             val defaultTitle = prefetchedSnapshot?.storeName
+                ?: overrideStoreName
                 ?: prefetchedSnapshot?.suggestedTitle
                 ?: parsed.suggestedTitle
                 ?: "Parcel"
@@ -315,13 +328,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 title = titleOverride.trim().ifEmpty { defaultTitle },
                 trackingUrl = trackingUrl,
                 canonicalUrl = parsed.canonicalUrl,
-                courierId = parsed.courierId,
+                courierId = effectiveCourierId,
                 trackingNumber = parsed.trackingNumber,
                 capability = effectiveCapability,
                 destination = destination,
                 userExpectedDateOverride = expectedDate,
                 notes = notes.trim().ifEmpty { null },
-                storeName = prefetchedSnapshot?.storeName ?: parsed.extractedStoreName,
+                storeName = overrideStoreName ?: prefetchedSnapshot?.storeName ?: parsed.extractedStoreName,
                 initialStage = browserExtractedStage ?: parsed.extractedStage ?: ShipmentStage.AWAITING_UPDATE
             )
             when (val result = container.repository.addOrGetExisting(draft)) {
@@ -355,6 +368,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         container.syncEngine.refreshParcel(result.parcelId, SyncTrigger.USER_ADD)
                         notifyTodayIfNeeded()
                     }
+                    dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
                     onAdded(result.parcelId, true)
                 }
                 is AddResult.Existing -> {
@@ -369,6 +383,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         id: ParcelId,
         title: String,
         storeName: String,
+        trackingUrlInput: String,
+        trackingNumberInput: String,
+        courierId: dev.trackmyparcel.core.model.CourierId,
+        stage: ShipmentStage,
         destinationText: String,
         orderedDateText: String,
         expectedDateText: String,
@@ -384,17 +402,26 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val expectedDate = expectedDateText.trim().takeIf { it.isNotEmpty() }?.let {
                 runCatching { LocalDate.parse(it) }.getOrNull()
             }
+            val parsedUrl = trackingUrlInput.trim().takeIf { it.isNotEmpty() }?.let { container.linkParser.parse(it) }
+            val cleanUrl = parsedUrl?.canonicalUrl ?: trackingUrlInput.trim().ifEmpty { null }
+            val canonical = parsedUrl?.canonicalUrl ?: cleanUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
             container.repository.updateUserFields(
                 id,
                 UserParcelUpdate(
                     title = title,
                     storeName = storeName,
+                    trackingUrl = cleanUrl,
+                    canonicalUrl = canonical,
+                    courierId = courierId,
+                    trackingNumber = trackingNumberInput.trim(),
+                    stage = stage,
                     destination = destination,
                     orderedDate = orderedDate,
                     userExpectedDateOverride = expectedDate,
                     notes = notes.trim().ifEmpty { null }
                 )
             )
+            dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
             _message.value = "Parcel updated"
         }
     }
@@ -410,6 +437,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val snapshot = container.repository.getById(id)
             container.repository.delete(id)
+            dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
             if (snapshot != null) {
                 _pendingUndoParcel.value = snapshot
             } else {
@@ -423,6 +451,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _pendingUndoParcel.value = null
         viewModelScope.launch {
             container.repository.restore(snapshot)
+            dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(container.appContext)
             _message.value = "Restored ${snapshot.title}"
         }
     }

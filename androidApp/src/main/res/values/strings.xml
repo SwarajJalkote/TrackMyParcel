@@ -5,4 +5,5 @@
     <string name="channel_today_desc">Alerts when a parcel is expected to arrive today or is out for delivery.</string>
     <string name="channel_updates_name">Delivery Updates</string>
     <string name="channel_updates_desc">Optional alerts when a parcel changes status.</string>
+    <string name="widget_description">Scrollable compact list of your parcels in transit.</string>
 </resources>

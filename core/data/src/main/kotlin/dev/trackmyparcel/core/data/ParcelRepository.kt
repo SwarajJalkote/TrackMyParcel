@@ -62,7 +62,12 @@ data class UserParcelUpdate(
     val userExpectedDateOverride: LocalDate?,
     val notes: String?,
     val storeName: String? = null,
-    val orderedDate: LocalDate? = null
+    val orderedDate: LocalDate? = null,
+    val trackingUrl: String? = null,
+    val canonicalUrl: String? = null,
+    val courierId: CourierId? = null,
+    val trackingNumber: String? = null,
+    val stage: ShipmentStage? = null
 )
 
 data class ImportSummary(
@@ -218,14 +223,41 @@ class SqlDelightParcelRepository(
     }
 
     override suspend fun updateUserFields(id: ParcelId, update: UserParcelUpdate) = withContext(ioDispatcher) {
+        val existing = queries.selectParcelById(id.value).executeAsOneOrNull() ?: return@withContext
+        val now = clock.now()
+        val nextStage = update.stage ?: runCatching { ShipmentStage.valueOf(existing.stage) }
+            .getOrDefault(ShipmentStage.AWAITING_UPDATE)
+        val deliveredDate = when (nextStage) {
+            ShipmentStage.DELIVERED -> existing.actual_delivered_date
+                ?: now.toLocalDateTime(timeZoneProvider()).date.toString()
+            else -> null
+        }
+        val nextTrackingUrl = update.trackingUrl?.trim()?.ifEmpty { null } ?: existing.tracking_url
+        val nextCanonicalUrl = if (update.trackingUrl != null) {
+            update.canonicalUrl?.trim()?.ifEmpty { null }
+        } else {
+            existing.canonical_url
+        }
+        val nextCourierId = update.courierId?.value?.trim()?.ifEmpty { null } ?: existing.courier_id
+        val nextTrackingNumber = if (update.trackingNumber != null) {
+            update.trackingNumber.trim().ifEmpty { null }
+        } else {
+            existing.tracking_number
+        }
         queries.updateUserFields(
             title = update.title.trim().ifEmpty { "Parcel" },
             store_name = update.storeName?.trim()?.ifEmpty { null },
+            tracking_url = nextTrackingUrl,
+            canonical_url = nextCanonicalUrl,
+            courier_id = nextCourierId,
+            tracking_number = nextTrackingNumber,
+            stage = nextStage.name,
+            actual_delivered_date = deliveredDate,
             destination_json = update.destination?.let { json.encodeToString(it) },
             ordered_date = update.orderedDate?.toString(),
             user_expected_date_override = update.userExpectedDateOverride?.toString(),
             notes = update.notes?.trim()?.ifEmpty { null },
-            updated_at = clock.now().toEpochMilliseconds(),
+            updated_at = now.toEpochMilliseconds(),
             id = id.value
         )
     }
@@ -551,7 +583,8 @@ class SqlDelightParcelRepository(
             events = events,
             now = now,
             timeZone = tz,
-            origin = origin
+            origin = origin,
+            orderedDate = orderedDate
         )
         return Parcel(
             id = ParcelId(id),

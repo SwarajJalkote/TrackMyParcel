@@ -5,8 +5,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,30 +29,38 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +80,7 @@ import dev.trackmyparcel.android.settings.ThemeMode
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.theme.AppPalette
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -85,8 +95,14 @@ fun SettingsScreen(
     onClearAll: () -> Unit,
     onBack: () -> Unit
 ) {
-    var intervalMenuOpen by remember { mutableStateOf(false) }
-    var themeMenuOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val versionName = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull() ?: "1.1.0"
+    }
+
+    var showIntervalSheet by remember { mutableStateOf(false) }
+    var showThemeSheet by remember { mutableStateOf(false) }
     var showDestDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showApiKeys by remember { mutableStateOf(false) }
@@ -108,7 +124,7 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 28.dp)
     ) {
-        // Header matching mockup 4
+        // Header
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -142,41 +158,14 @@ fun SettingsScreen(
                 onCheckedChange = { checked -> onUpdateSettings { it.copy(autoRefreshEnabled = checked) } }
             )
             RowDivider()
-            Box {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { intervalMenuOpen = true }
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    IconTile(Icons.Rounded.Schedule, Color(0xFF332757), Color(0xFFA78BFA))
-                    Spacer(Modifier.width(14.dp))
-                    Text("Check every", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text(
-                        text = "${settings.syncIntervalHours} hour${if (settings.syncIntervalHours == 1) "" else "s"}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(expanded = intervalMenuOpen, onDismissRequest = { intervalMenuOpen = false }) {
-                    listOf(1, 6, 12, 24).forEach { hrs ->
-                        DropdownMenuItem(
-                            text = { Text("$hrs hour${if (hrs == 1) "" else "s"}") },
-                            onClick = {
-                                onUpdateSettings { it.copy(syncIntervalHours = hrs) }
-                                intervalMenuOpen = false
-                            }
-                        )
-                    }
-                }
-            }
+            SettingsNavRow(
+                icon = Icons.Rounded.Schedule,
+                iconBg = Color(0xFF332757),
+                iconTint = Color(0xFFA78BFA),
+                title = "Check every",
+                value = "${settings.syncIntervalHours} hour${if (settings.syncIntervalHours == 1) "" else "s"}",
+                onClick = { showIntervalSheet = true }
+            )
         }
 
         // NOTIFICATIONS
@@ -237,27 +226,14 @@ fun SettingsScreen(
                 onClick = { showDestDialog = true }
             )
             RowDivider()
-            Box {
-                SettingsNavRow(
-                    icon = Icons.Rounded.Palette,
-                    iconBg = Color(0xFF2E2656),
-                    iconTint = Color(0xFFB794F4),
-                    title = "Theme",
-                    value = settings.themeMode.label,
-                    onClick = { themeMenuOpen = true }
-                )
-                DropdownMenu(expanded = themeMenuOpen, onDismissRequest = { themeMenuOpen = false }) {
-                    ThemeMode.entries.forEach { mode ->
-                        DropdownMenuItem(
-                            text = { Text(mode.label) },
-                            onClick = {
-                                onUpdateSettings { it.copy(themeMode = mode) }
-                                themeMenuOpen = false
-                            }
-                        )
-                    }
-                }
-            }
+            SettingsNavRow(
+                icon = Icons.Rounded.Palette,
+                iconBg = Color(0xFF2E2656),
+                iconTint = Color(0xFFB794F4),
+                title = "Theme",
+                value = if (settings.useDynamicColor) "${settings.themeMode.label} · You" else settings.themeMode.label,
+                onClick = { showThemeSheet = true }
+            )
             RowDivider()
             SettingsNavRow(
                 icon = Icons.Rounded.Key,
@@ -307,45 +283,134 @@ fun SettingsScreen(
                 iconBg = Color(0xFF282936),
                 iconTint = Color(0xFFC5C7D6),
                 title = "About",
+                value = "v$versionName",
                 onClick = { showAboutDialog = true }
             )
         }
 
-        // Compact backup actions
-        Spacer(Modifier.height(14.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+        // DATA & BACKUP — matches the grouped card design strategy
+        SectionHeader("DATA & BACKUP")
+        GroupedSettingsCard {
+            SettingsActionRow(
+                icon = Icons.Rounded.Upload,
+                iconBg = Color(0xFF133A2E),
+                iconTint = AppPalette.Emerald,
+                title = "Export JSON backup",
+                subtitle = "Save parcels & history to a file",
+                onClick = onExportClick
+            )
+            RowDivider()
+            SettingsActionRow(
+                icon = Icons.Rounded.Download,
+                iconBg = Color(0xFF1D3557),
+                iconTint = Color(0xFF60A5FA),
+                title = "Import JSON backup",
+                subtitle = "Restore parcels from a backup file",
+                onClick = onImportClick
+            )
+            RowDivider()
+            SettingsActionRow(
+                icon = Icons.Rounded.DeleteOutline,
+                iconBg = Color(0xFF471F28),
+                iconTint = Color(0xFFFDA4AF),
+                title = "Clear all local data",
+                subtitle = "Remove every parcel stored on this device",
+                titleColor = Color(0xFFFDA4AF),
+                onClick = { showClearAllConfirm = true }
+            )
+        }
+    }
+
+    // Custom dark glass Check-every sheet
+    if (showIntervalSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showIntervalSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = Color(0xFF15161F),
+            contentColor = Color.White
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                    .clickable(onClick = onExportClick)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)
             ) {
-                Text("Export JSON", style = MaterialTheme.typography.labelLarge)
-            }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                    .clickable(onClick = onImportClick)
-            ) {
-                Text("Import JSON", style = MaterialTheme.typography.labelLarge)
+                SheetHeader("Check every") { showIntervalSheet = false }
+                listOf(1, 6, 12, 24).forEach { hrs ->
+                    val label = "$hrs hour${if (hrs == 1) "" else "s"}"
+                    val subtitle = if (hrs == 24) "Recommended · saves battery" else null
+                    OptionSheetRow(
+                        icon = Icons.Rounded.Schedule,
+                        title = label,
+                        subtitle = subtitle,
+                        selected = settings.syncIntervalHours == hrs,
+                        onClick = {
+                            onUpdateSettings { it.copy(syncIntervalHours = hrs) }
+                            showIntervalSheet = false
+                        }
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = { showClearAllConfirm = true }) {
-                Text("Clear all local data", color = MaterialTheme.colorScheme.error)
+    }
+
+    // Custom dark glass Theme sheet matching app design strategy
+    if (showThemeSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showThemeSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = Color(0xFF15161F),
+            contentColor = Color.White
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)
+            ) {
+                SheetHeader("Appearance") { showThemeSheet = false }
+                ThemeMode.entries.forEach { mode ->
+                    val (icon, sub) = when (mode) {
+                        ThemeMode.DARK -> Icons.Rounded.DarkMode to "Obsidian-indigo look (default)"
+                        ThemeMode.LIGHT -> Icons.Rounded.LightMode to "Crisp bright surface"
+                        ThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto to "Follows device setting"
+                    }
+                    OptionSheetRow(
+                        icon = icon,
+                        title = mode.label,
+                        subtitle = sub,
+                        selected = settings.themeMode == mode,
+                        onClick = {
+                            onUpdateSettings { it.copy(themeMode = mode) }
+                        }
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White.copy(alpha = 0.06f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Material You dynamic color", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Adapt accents to your wallpaper", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
+                        }
+                        Switch(
+                            checked = settings.useDynamicColor,
+                            onCheckedChange = { checked -> onUpdateSettings { it.copy(useDynamicColor = checked) } },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = AppPalette.Emerald,
+                                uncheckedThumbColor = Color.White,
+                                uncheckedTrackColor = Color(0xFF343547),
+                                uncheckedBorderColor = Color.Transparent
+                            )
+                        )
+                    }
+                }
             }
         }
     }
@@ -421,10 +486,66 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("TrackMyParcel v1.0.0", fontWeight = FontWeight.Bold) },
+            title = { Text("Track My Parcel v$versionName", fontWeight = FontWeight.Bold) },
             text = { Text("Open-source (MIT) • Local-first • Android 14+\n\nNo accounts, no telemetry, no SMS/location permissions. Optional courier API keys are encrypted with Android Keystore.") },
             confirmButton = { TextButton(onClick = { showAboutDialog = false }) { Text("Close") } }
         )
+    }
+}
+
+@Composable
+private fun SheetHeader(title: String, onClose: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
+        GlassCircleIconButton(Icons.Rounded.Close, contentDescription = "Close", onClick = onClose, size = 34.dp)
+    }
+}
+
+@Composable
+private fun OptionSheetRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) AppPalette.BrandViolet.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f),
+        border = BorderStroke(
+            1.dp,
+            if (selected) AppPalette.BrandVioletLight else Color.White.copy(alpha = 0.08f)
+        ),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (selected) AppPalette.BrandViolet.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
+            ) {
+                Icon(icon, contentDescription = null, tint = if (selected) Color.White else Color.White.copy(alpha = 0.72f), modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = Color.White)
+                if (subtitle != null) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
+                }
+            }
+            if (selected) {
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AppPalette.Emerald, modifier = Modifier.size(21.dp))
+            }
+        }
     }
 }
 
@@ -445,13 +566,8 @@ private fun GroupedSettingsCard(content: @Composable ColumnScope.() -> Unit) {
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
     ) {
         Column(content = content)
     }
@@ -469,10 +585,7 @@ private fun RowDivider() {
 private fun IconTile(icon: ImageVector, bg: Color, tint: Color) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
+        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(bg)
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
     }
@@ -489,9 +602,7 @@ private fun SettingsToggleRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         IconTile(icon, iconBg, iconTint)
         Spacer(Modifier.width(14.dp))
@@ -521,21 +632,43 @@ private fun SettingsNavRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp)
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp)
     ) {
         IconTile(icon, iconBg, iconTint)
         Spacer(Modifier.width(14.dp))
         Text(text = title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         if (value != null) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(text = value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(4.dp))
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        IconTile(icon, iconBg, iconTint)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,

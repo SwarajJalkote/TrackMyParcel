@@ -61,21 +61,28 @@ import dev.trackmyparcel.android.ui.Formatters
 import dev.trackmyparcel.android.ui.PreviewFetchState
 import dev.trackmyparcel.android.ui.components.BrowserSyncDialog
 import dev.trackmyparcel.android.ui.components.CourierLogoBadge
+import dev.trackmyparcel.android.ui.components.DatePickerTile
+import dev.trackmyparcel.android.ui.components.DeliveryCompanySelector
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
 import dev.trackmyparcel.android.ui.components.GradientPrimaryButton
+import dev.trackmyparcel.android.ui.components.ParcelDatePickerDialog
 import dev.trackmyparcel.android.ui.theme.AppPalette
+import dev.trackmyparcel.core.model.CourierId
 import dev.trackmyparcel.core.model.GeoPlace
 import dev.trackmyparcel.core.model.ProviderCapability
 import dev.trackmyparcel.core.model.ShipmentStage
+import dev.trackmyparcel.core.parser.CourierRule
 import dev.trackmyparcel.core.parser.ParsedLink
 import dev.trackmyparcel.core.provider.ProviderSnapshot
 import kotlinx.coroutines.delay
+import kotlinx.datetime.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddParcelSheet(
     initialInput: String = "",
     defaultDestination: String = "",
+    courierRules: List<CourierRule> = emptyList(),
     parseInput: (String) -> ParsedLink,
     previewFetch: suspend (String) -> PreviewFetchState,
     parseBrowserPageText: (pageUrl: String, visibleText: String, fallbackUrl: String) -> ParsedLink,
@@ -88,6 +95,8 @@ fun AddParcelSheet(
         expectedDateIso: String,
         notes: String,
         orderedDateIso: String,
+        overrideCourierId: CourierId?,
+        overrideStoreName: String?,
         prefetchedParsed: ParsedLink?,
         prefetchedCapability: ProviderCapability?,
         prefetchedSnapshot: ProviderSnapshot?,
@@ -100,10 +109,16 @@ fun AddParcelSheet(
     var rawInput by remember(initialInput) { mutableStateOf(initialInput) }
     var title by remember(initialInput) { mutableStateOf("") }
     var destination by remember(initialInput, defaultDestination) { mutableStateOf(defaultDestination) }
-    var expectedDate by remember(initialInput) { mutableStateOf("") }
-    var orderedDate by remember(initialInput) { mutableStateOf("") }
+    var expectedDate by remember(initialInput) { mutableStateOf<LocalDate?>(null) }
+    var orderedDate by remember(initialInput) { mutableStateOf<LocalDate?>(null) }
     var notes by remember(initialInput) { mutableStateOf("") }
     var showDetails by remember(initialInput) { mutableStateOf(false) }
+
+    var showExpectedPicker by remember { mutableStateOf(false) }
+    var showOrderedPicker by remember { mutableStateOf(false) }
+
+    var manualCourierOverride by remember(initialInput) { mutableStateOf<CourierId?>(null) }
+    var customCompanyName by remember(initialInput) { mutableStateOf("") }
 
     var previewState by remember(initialInput) { mutableStateOf<PreviewFetchState>(PreviewFetchState.Idle) }
     var browserUrlToOpen by remember { mutableStateOf<String?>(null) }
@@ -132,26 +147,18 @@ fun AddParcelSheet(
         when (fetched) {
             is PreviewFetchState.Success -> {
                 val snap = fetched.snapshot
-                if (title.isBlank()) {
-                    snap.storeName?.let { title = it }
-                }
-                if (destination.isBlank()) {
-                    snap.destination?.label?.let { destination = it }
-                }
-                if (expectedDate.isBlank()) {
-                    snap.carrierExpectedDate?.let { expectedDate = it.toString() }
-                }
-                if (orderedDate.isBlank()) {
-                    snap.orderedDate?.let { orderedDate = it.toString() }
-                }
+                if (title.isBlank()) snap.storeName?.let { title = it }
+                if (destination.isBlank()) snap.destination?.label?.let { destination = it }
+                if (expectedDate == null) snap.carrierExpectedDate?.let { expectedDate = it }
+                if (orderedDate == null) snap.orderedDate?.let { orderedDate = it }
                 showDetails = true
             }
             is PreviewFetchState.NeedsManualOrBrowser -> {
-                if (expectedDate.isBlank() && fetched.parsed.extractedExpectedDate != null) {
-                    expectedDate = fetched.parsed.extractedExpectedDate.toString()
+                if (expectedDate == null && fetched.parsed.extractedExpectedDate != null) {
+                    expectedDate = fetched.parsed.extractedExpectedDate
                 }
-                if (orderedDate.isBlank() && fetched.parsed.extractedOrderedDate != null) {
-                    orderedDate = fetched.parsed.extractedOrderedDate.toString()
+                if (orderedDate == null && fetched.parsed.extractedOrderedDate != null) {
+                    orderedDate = fetched.parsed.extractedOrderedDate
                 }
                 if (fetched.parsed.isClosedEcosystem || fetched.parsed.extractedExpectedDate != null) {
                     showDetails = true
@@ -166,6 +173,7 @@ fun AddParcelSheet(
         is PreviewFetchState.NeedsManualOrBrowser -> browserExtractedParsed ?: st.parsed
         else -> browserExtractedParsed ?: localParsed
     }
+    val selectedCourierId = manualCourierOverride ?: effectiveParsed.courierId
     val successSnapshot = (previewState as? PreviewFetchState.Success)?.snapshot
     val successCapability = (previewState as? PreviewFetchState.Success)?.capability
     val needsBrowserState = previewState as? PreviewFetchState.NeedsManualOrBrowser
@@ -185,25 +193,15 @@ fun AddParcelSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Title + circular X button
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "Add parcel",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = "Close",
-                    onClick = onDismiss,
-                    size = 36.dp
-                )
+                Text("Add parcel", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                GlassCircleIconButton(Icons.Rounded.Close, contentDescription = "Close", onClick = onDismiss, size = 36.dp)
             }
 
             // Glowing purple-outlined Tracking link input with inline Paste pill
@@ -213,9 +211,7 @@ fun AddParcelSheet(
                     .clip(RoundedCornerShape(20.dp))
                     .border(
                         width = 1.6.dp,
-                        brush = Brush.horizontalGradient(
-                            listOf(AppPalette.BrandBlue, AppPalette.BrandViolet)
-                        ),
+                        brush = Brush.horizontalGradient(listOf(AppPalette.BrandBlue, AppPalette.BrandViolet)),
                         shape = RoundedCornerShape(20.dp)
                     )
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
@@ -232,22 +228,11 @@ fun AddParcelSheet(
                             modifier = Modifier
                                 .padding(end = 8.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(AppPalette.BrandBlue, AppPalette.BrandViolet)
-                                    )
-                                )
-                                .clickable {
-                                    clipboard.getText()?.text?.let { rawInput = it }
-                                }
+                                .background(Brush.horizontalGradient(listOf(AppPalette.BrandBlue, AppPalette.BrandViolet)))
+                                .clickable { clipboard.getText()?.text?.let { rawInput = it } }
                                 .padding(horizontal = 16.dp, vertical = 9.dp)
                         ) {
-                            Text(
-                                text = "Paste",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
+                            Text("Paste", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     },
                     colors = TextFieldDefaults.colors(
@@ -277,22 +262,24 @@ fun AddParcelSheet(
                         ?: effectiveParsed.trackingNumber
                         ?: "Ready to track"
                 }
+                val badgeCourierName = if (manualCourierOverride == CourierId.GENERIC && customCompanyName.isNotBlank()) {
+                    customCompanyName
+                } else {
+                    courierRules.firstOrNull { it.id == selectedCourierId.value }?.displayName
+                        ?: effectiveParsed.courierDisplayName
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF392B6B), Color(0xFF21203E))
-                            )
-                        )
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF392B6B), Color(0xFF21203E))))
                         .border(1.dp, Color(0xFF4C3E82), RoundedCornerShape(20.dp))
                         .padding(14.dp)
                 ) {
                     CourierLogoBadge(
-                        courierId = effectiveParsed.courierId,
+                        courierId = selectedCourierId,
                         canonicalUrl = effectiveParsed.canonicalUrl,
                         fallbackIcon = Icons.Rounded.Inventory2,
                         size = 44.dp,
@@ -303,7 +290,7 @@ fun AddParcelSheet(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Detected: ${effectiveParsed.courierDisplayName}",
+                            text = "Detected: $badgeCourierName",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -328,12 +315,7 @@ fun AddParcelSheet(
                             )
                         }
                         is PreviewFetchState.Success -> {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = AppPalette.Emerald,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AppPalette.Emerald, modifier = Modifier.size(24.dp))
                         }
                         else -> {
                             Icon(
@@ -379,12 +361,7 @@ fun AddParcelSheet(
                                 .border(1.dp, Color(0xFF93C5FD).copy(alpha = 0.35f), RoundedCornerShape(999.dp))
                                 .clickable { browserUrlToOpen = info.browserUrl }
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.TravelExplore,
-                                contentDescription = null,
-                                tint = Color(0xFFBFDBFE),
-                                modifier = Modifier.size(17.dp)
-                            )
+                            Icon(Icons.Rounded.TravelExplore, contentDescription = null, tint = Color(0xFFBFDBFE), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Fetch via browser",
@@ -401,7 +378,7 @@ fun AddParcelSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                placeholder = { Text("Name (optional)") },
+                placeholder = { Text("Product / parcel name (optional)") },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -413,7 +390,7 @@ fun AddParcelSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Expandable destination & ETA link
+            // Expandable details (company selector, date pickers, destination, notes)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -421,15 +398,10 @@ fun AddParcelSheet(
                     .clickable { showDetails = !showDetails }
                     .padding(vertical = 4.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = AppPalette.BrandBlue,
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = AppPalette.BrandBlue, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (showDetails) "Hide details" else "Add destination & dates",
+                    text = if (showDetails) "Hide details" else "Add company, destination & dates",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -441,6 +413,37 @@ fun AddParcelSheet(
                 exit = shrinkVertically() + fadeOut()
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (courierRules.isNotEmpty()) {
+                        DeliveryCompanySelector(
+                            courierRules = courierRules,
+                            selectedCourierId = selectedCourierId,
+                            customCompanyName = customCompanyName,
+                            onSelectCourier = { cid, _ ->
+                                manualCourierOverride = cid
+                            },
+                            onCustomCompanyNameChange = { customCompanyName = it }
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        DatePickerTile(
+                            label = "Expected date",
+                            valueText = expectedDate?.let { Formatters.formatDateAbsolute(it) } ?: "Set date",
+                            hasValue = expectedDate != null,
+                            onClick = { showExpectedPicker = true },
+                            onClear = { expectedDate = null },
+                            modifier = Modifier.weight(1f)
+                        )
+                        DatePickerTile(
+                            label = "Ordered date",
+                            valueText = orderedDate?.let { Formatters.formatDateAbsolute(it) } ?: "Set date",
+                            hasValue = orderedDate != null,
+                            onClick = { showOrderedPicker = true },
+                            onClear = { orderedDate = null },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
                     OutlinedTextField(
                         value = destination,
                         onValueChange = { destination = it },
@@ -453,9 +456,7 @@ fun AddParcelSheet(
                     AnimatedVisibility(visible = citySuggestions.isNotEmpty()) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                         ) {
                             citySuggestions.take(4).forEach { suggestion ->
                                 AssistChip(
@@ -465,26 +466,6 @@ fun AddParcelSheet(
                                 )
                             }
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = expectedDate,
-                            onValueChange = { expectedDate = it },
-                            label = { Text("Expected date") },
-                            placeholder = { Text("YYYY-MM-DD") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = orderedDate,
-                            onValueChange = { orderedDate = it },
-                            label = { Text("Ordered date") },
-                            placeholder = { Text("YYYY-MM-DD") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f)
-                        )
                     }
                     OutlinedTextField(
                         value = notes,
@@ -497,9 +478,8 @@ fun AddParcelSheet(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
 
-            // Bottom row: Cancel pill + glowing gradient Track button
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -514,23 +494,26 @@ fun AddParcelSheet(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable(onClick = onDismiss)
                 ) {
-                    Text(
-                        text = "Cancel",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Text("Cancel", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
                 GradientPrimaryButton(
                     text = "Track",
                     enabled = rawInput.isNotBlank() && previewState !is PreviewFetchState.Fetching,
                     onClick = {
+                        val overrideStore = if (manualCourierOverride == CourierId.GENERIC && customCompanyName.isNotBlank()) {
+                            customCompanyName.trim()
+                        } else {
+                            null
+                        }
                         onSubmit(
                             rawInput,
                             title,
                             destination,
-                            expectedDate,
+                            expectedDate?.toString().orEmpty(),
                             notes,
-                            orderedDate,
+                            orderedDate?.toString().orEmpty(),
+                            manualCourierOverride,
+                            overrideStore,
                             effectiveParsed,
                             successCapability,
                             successSnapshot,
@@ -543,7 +526,21 @@ fun AddParcelSheet(
         }
     }
 
-    // Opt-in sandboxed WebView sync dialog
+    if (showExpectedPicker) {
+        ParcelDatePickerDialog(
+            initialDate = expectedDate,
+            onSelect = { expectedDate = it },
+            onDismiss = { showExpectedPicker = false }
+        )
+    }
+    if (showOrderedPicker) {
+        ParcelDatePickerDialog(
+            initialDate = orderedDate,
+            onSelect = { orderedDate = it },
+            onDismiss = { showOrderedPicker = false }
+        )
+    }
+
     browserUrlToOpen?.let { url ->
         BrowserSyncDialog(
             initialUrl = url,
@@ -552,8 +549,8 @@ fun AddParcelSheet(
                 browserUrlToOpen = null
                 val extracted = parseBrowserPageText(pageUrl, visibleText, url)
                 browserExtractedParsed = extracted
-                extracted.extractedExpectedDate?.let { expectedDate = it.toString() }
-                extracted.extractedOrderedDate?.let { orderedDate = it.toString() }
+                extracted.extractedExpectedDate?.let { expectedDate = it }
+                extracted.extractedOrderedDate?.let { orderedDate = it }
                 extracted.extractedStage?.let { browserStage = it }
                 if (extracted.extractedExpectedDate != null || extracted.extractedOrderedDate != null || extracted.extractedStage != null) {
                     browserFoundData = true

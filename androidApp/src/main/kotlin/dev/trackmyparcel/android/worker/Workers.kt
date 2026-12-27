@@ -31,6 +31,7 @@ class ParcelSyncWorker(
         val app = applicationContext as TrackMyParcelApp
         val container = app.container
         container.syncEngine.refreshActiveParcels(SyncTrigger.BACKGROUND_PERIODIC)
+        dev.trackmyparcel.android.widget.ParcelWidgetProvider.refreshAll(applicationContext)
         if (container.settingsStore.settings.value.notifyDeliveringToday) {
             val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
             val candidates = container.repository.getDeliveringTodayCandidates(today)

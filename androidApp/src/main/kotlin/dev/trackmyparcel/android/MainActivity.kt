@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingSharedText by mutableStateOf<String?>(null)
     private var pendingOpenParcelId by mutableStateOf<String?>(null)
+    private var pendingOpenAdd by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -163,6 +164,14 @@ class MainActivity : ComponentActivity() {
                     pendingOpenParcelId = null
                 }
 
+                LaunchedEffect(pendingOpenAdd) {
+                    if (pendingOpenAdd) {
+                        addSheetPrefill = ""
+                        showAddSheet = true
+                        pendingOpenAdd = false
+                    }
+                }
+
                 NavHost(
                     navController = navController,
                     startDestination = "home",
@@ -206,9 +215,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenUrl = { url -> openHttpsUrl(url) },
                                 onFixTracking = { navController.navigate("fix/${parcel.id.value}") },
                                 onMarkStage = { stage -> viewModel.markStage(parcel.id, stage) },
-                                onUpdateUserFields = { title, storeName, dest, orderedIso, etaIso, notes ->
-                                    viewModel.updateParcel(parcel.id, title, storeName, dest, orderedIso, etaIso, notes)
+                                onUpdateUserFields = { title, storeName, trackingUrl, trackingNumber, courierId, stage, dest, orderedIso, etaIso, notes ->
+                                    viewModel.updateParcel(parcel.id, title, storeName, trackingUrl, trackingNumber, courierId, stage, dest, orderedIso, etaIso, notes)
                                 },
+                                courierRules = remember { viewModel.allCourierRules() },
                                 searchCities = viewModel::searchCities,
                                 onBrowserSyncExtract = { pageUrl, visibleText ->
                                     val parsed = viewModel.parseBrowserPageText(
@@ -275,12 +285,13 @@ class MainActivity : ComponentActivity() {
                     AddParcelSheet(
                         initialInput = addSheetPrefill,
                         defaultDestination = settings.defaultDestination,
+                        courierRules = remember { viewModel.allCourierRules() },
                         parseInput = viewModel::parseInput,
                         previewFetch = viewModel::previewFetch,
                         parseBrowserPageText = viewModel::parseBrowserPageText,
                         searchCities = viewModel::searchCities,
                         onDismiss = { showAddSheet = false },
-                        onSubmit = { raw, title, dest, eta, notes, orderedIso, prefetchedParsed, prefetchedCap, prefetchedSnap, browserStage ->
+                        onSubmit = { raw, title, dest, eta, notes, orderedIso, overrideCourierId, overrideStoreName, prefetchedParsed, prefetchedCap, prefetchedSnap, browserStage ->
                             viewModel.addParcel(
                                 rawInput = raw,
                                 titleOverride = title,
@@ -288,6 +299,8 @@ class MainActivity : ComponentActivity() {
                                 expectedDateText = eta,
                                 notes = notes,
                                 orderedDateText = orderedIso,
+                                overrideCourierId = overrideCourierId,
+                                overrideStoreName = overrideStoreName,
                                 prefetchedParsed = prefetchedParsed,
                                 prefetchedCapability = prefetchedCap,
                                 prefetchedSnapshot = prefetchedSnap,
@@ -323,6 +336,9 @@ class MainActivity : ComponentActivity() {
         }
         intent.getStringExtra(NotificationChannels.EXTRA_PARCEL_ID)?.let { parcelId ->
             pendingOpenParcelId = parcelId
+        }
+        if (intent.getBooleanExtra(dev.trackmyparcel.android.widget.ParcelWidgetProvider.EXTRA_OPEN_ADD, false)) {
+            pendingOpenAdd = true
         }
     }
 

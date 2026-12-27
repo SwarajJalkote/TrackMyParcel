@@ -164,4 +164,34 @@ class EtaEstimatorTest {
         assertEquals(1f, result.routeProgress.fraction)
         assertEquals(0, result.routeProgress.distanceRemainingKm)
     }
+
+    @Test
+    fun `updates route progress dynamically from ordered and expected dates`() {
+        val earlier = estimator.estimate(
+            stage = ShipmentStage.IN_TRANSIT,
+            carrierExpectedDate = LocalDate(2026, 12, 30),
+            userExpectedDateOverride = null,
+            actualDeliveredDate = null,
+            currentLocation = null,
+            destination = null,
+            events = emptyList(),
+            now = now, // 2026-12-26
+            timeZone = tz,
+            orderedDate = LocalDate(2026, 12, 22) // 4/8 = 0.50
+        )
+        val pushedLater = estimator.estimate(
+            stage = ShipmentStage.IN_TRANSIT,
+            carrierExpectedDate = LocalDate(2027, 1, 3),
+            userExpectedDateOverride = null,
+            actualDeliveredDate = null,
+            currentLocation = null,
+            destination = null,
+            events = emptyList(),
+            now = now, // 2026-12-26
+            timeZone = tz,
+            orderedDate = LocalDate(2026, 12, 25) // 1/9 ≈ 0.11
+        )
+        assertTrue(pushedLater.routeProgress.fraction < earlier.routeProgress.fraction)
+        assertEquals(0.50f, earlier.routeProgress.fraction, 0.02f)
+    }
 }

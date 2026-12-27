@@ -21,7 +21,7 @@ enum class ThemeMode(val label: String) {
 
 data class AppSettings(
     val autoRefreshEnabled: Boolean = true,
-    val syncIntervalHours: Int = 1,         // 1, 6, 12, 24 (0 = off via autoRefreshEnabled)
+    val syncIntervalHours: Int = 24,        // 1, 6, 12, 24 (0 = off via autoRefreshEnabled)
     val notifyDeliveringToday: Boolean = true,
     val notifyDelaysAndErrors: Boolean = true,
     val notifyDelivered: Boolean = false,
@@ -44,7 +44,7 @@ class SettingsStore(context: Context) {
 
     private fun load(): AppSettings = AppSettings(
         autoRefreshEnabled = prefs.getBoolean(KEY_AUTO_REFRESH, true),
-        syncIntervalHours = prefs.getInt(KEY_SYNC_INTERVAL, 1),
+        syncIntervalHours = prefs.getInt(KEY_SYNC_INTERVAL, 24),
         notifyDeliveringToday = prefs.getBoolean(KEY_NOTIFY_TODAY, true),
         notifyDelaysAndErrors = prefs.getBoolean(KEY_NOTIFY_DELAYS, true),
         notifyDelivered = prefs.getBoolean(KEY_NOTIFY_DELIVERED, false),

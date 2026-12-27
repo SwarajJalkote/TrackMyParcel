@@ -37,7 +37,8 @@ class EtaEstimator(
         events: List<TrackingEvent>,
         now: Instant,
         timeZone: TimeZone,
-        origin: GeoPlace? = null
+        origin: GeoPlace? = null,
+        orderedDate: LocalDate? = null
     ): EtaAssessment {
         val today = now.toLocalDateTime(timeZone).date
         val resolvedOrigin = (origin ?: events.minByOrNull { it.occurredAt }?.location)?.let(geoCatalog::resolve)
@@ -48,12 +49,16 @@ class EtaEstimator(
         } else {
             null
         }
+        val effectiveTargetDate = userExpectedDateOverride ?: carrierExpectedDate
         val routeProgress = computeRouteProgress(
             stage = stage,
             origin = resolvedOrigin,
             current = resolvedCurrent,
             destination = resolvedDest,
-            remainingKm = distanceKm
+            remainingKm = distanceKm,
+            today = today,
+            orderedDate = orderedDate,
+            expectedDate = effectiveTargetDate
         )
 
         // Terminal states: preserve factual date and compute early/late vs carrier ETA.
@@ -274,7 +279,10 @@ class EtaEstimator(
         origin: GeoPlace?,
         current: GeoPlace?,
         destination: GeoPlace?,
-        remainingKm: Int?
+        remainingKm: Int?,
+        today: LocalDate,
+        orderedDate: LocalDate?,
+        expectedDate: LocalDate?
     ): RouteProgress {
         val originLabel = origin?.shortCityLabel()
         val destLabel = destination?.shortCityLabel()
@@ -328,6 +336,25 @@ class EtaEstimator(
                 fraction = rawFraction.coerceIn(0.12f, 0.92f),
                 distanceRemainingKm = remainingKm,
                 isDistanceBased = true
+            )
+        }
+
+        // Date-elapsed progress when orderedDate and expectedDate are known (updates smoothly when user edits dates).
+        if (orderedDate != null && expectedDate != null) {
+            val totalDays = orderedDate.daysUntil(expectedDate)
+            val elapsedDays = orderedDate.daysUntil(today)
+            val dateFraction = when {
+                totalDays <= 0 -> if (today >= expectedDate) 0.85f else 0.12f
+                elapsedDays <= 0 -> 0.08f
+                else -> (elapsedDays.toFloat() / totalDays.toFloat()).coerceIn(0.10f, 0.88f)
+            }
+            return RouteProgress(
+                originLabel = originLabel,
+                currentLabel = currentLabel,
+                destinationLabel = destLabel,
+                fraction = dateFraction,
+                distanceRemainingKm = remainingKm,
+                isDistanceBased = false
             )
         }
 

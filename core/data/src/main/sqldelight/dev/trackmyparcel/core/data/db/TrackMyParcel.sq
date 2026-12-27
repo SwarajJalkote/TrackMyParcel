@@ -83,6 +83,12 @@ updateUserFields:
 UPDATE parcels
 SET title = ?,
     store_name = ?,
+    tracking_url = ?,
+    canonical_url = ?,
+    courier_id = ?,
+    tracking_number = ?,
+    stage = ?,
+    actual_delivered_date = ?,
     destination_json = ?,
     ordered_date = ?,
     user_expected_date_override = ?,
