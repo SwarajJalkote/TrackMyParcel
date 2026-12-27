@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 val homeState by viewModel.homeState.collectAsStateWithLifecycle()
                 val message by viewModel.message.collectAsStateWithLifecycle()
+                val pendingUndoParcel by viewModel.pendingUndoParcel.collectAsStateWithLifecycle()
                 val snackbarHostState = remember { SnackbarHostState() }
                 var showAddSheet by remember { mutableStateOf(false) }
                 var addSheetPrefill by remember { mutableStateOf("") }
@@ -135,6 +136,20 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(pendingUndoParcel) {
+                    val removed = pendingUndoParcel ?: return@LaunchedEffect
+                    val result = snackbarHostState.showSnackbar(
+                        message = "Removed ${removed.title}",
+                        actionLabel = "Undo",
+                        duration = androidx.compose.material3.SnackbarDuration.Short
+                    )
+                    if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                        viewModel.undoDelete()
+                    } else {
+                        viewModel.consumePendingUndo()
+                    }
+                }
+
                 LaunchedEffect(pendingSharedText) {
                     val shared = pendingSharedText ?: return@LaunchedEffect
                     addSheetPrefill = shared
@@ -161,6 +176,7 @@ class MainActivity : ComponentActivity() {
                             state = homeState,
                             snackbarHostState = snackbarHostState,
                             courierName = viewModel::courierDisplayName,
+                            isClosedEcosystem = viewModel::isClosedEcosystem,
                             onSelectSection = viewModel::selectSection,
                             onSearchChange = viewModel::setSearchQuery,
                             onRefresh = viewModel::refreshAllManual,
@@ -175,11 +191,15 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("detail/{parcelId}") { entry ->
                         val id = entry.arguments?.getString("parcelId") ?: return@composable
-                        val parcel = homeState.allParcels.firstOrNull { it.id == ParcelId(id) }
+                        val liveParcel = homeState.allParcels.firstOrNull { it.id == ParcelId(id) }
+                        var cachedParcel by remember(id) { mutableStateOf(liveParcel) }
+                        if (liveParcel != null) cachedParcel = liveParcel
+                        val parcel = liveParcel ?: cachedParcel
                         if (parcel != null) {
                             ParcelDetailScreen(
                                 parcel = parcel,
                                 courierLabel = viewModel.courierDisplayName(parcel.courierId),
+                                isClosedEcosystem = viewModel.isClosedEcosystem(parcel.courierId),
                                 onBack = { navController.popBackStack() },
                                 onShare = { text -> shareText(text) },
                                 onRefresh = { viewModel.refreshParcel(parcel.id) },
@@ -190,8 +210,8 @@ class MainActivity : ComponentActivity() {
                                     viewModel.updateParcel(parcel.id, title, dest, eta, notes)
                                 },
                                 onDelete = {
+                                    navController.popBackStack("home", inclusive = false)
                                     viewModel.deleteParcel(parcel.id)
-                                    navController.popBackStack()
                                 }
                             )
                         }
@@ -203,6 +223,7 @@ class MainActivity : ComponentActivity() {
                             FixTrackingScreen(
                                 parcel = parcel,
                                 courierLabel = viewModel.courierDisplayName(parcel.courierId),
+                                isClosedEcosystem = viewModel.isClosedEcosystem(parcel.courierId),
                                 onBack = { navController.popBackStack() },
                                 onRetryFetch = { newInput ->
                                     viewModel.updateTrackingAndRetry(parcel.id, newInput)

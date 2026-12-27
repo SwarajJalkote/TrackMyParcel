@@ -75,7 +75,11 @@ class AppContainer(context: Context) {
             ShiprocketPublicPageProvider(httpClient),
             StructuredPageProvider(httpClient),
             ManualOnlyProvider()
-        )
+        ),
+        closedEcosystemCouriers = linkParser.allCouriers()
+            .filter { it.isClosedEcosystem }
+            .map { dev.trackmyparcel.core.model.CourierId(it.id) }
+            .toSet()
     )
 
     private val driver = AndroidSqliteDriver(

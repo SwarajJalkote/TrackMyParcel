@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
@@ -60,6 +61,7 @@ import dev.trackmyparcel.core.model.SyncError
 fun FixTrackingScreen(
     parcel: Parcel,
     courierLabel: String,
+    isClosedEcosystem: Boolean = false,
     onBack: () -> Unit,
     onRetryFetch: (newInput: String) -> Unit,
     onOpenCourierPage: (String) -> Unit,
@@ -112,7 +114,7 @@ fun FixTrackingScreen(
             )
             Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).padding(end = 40.dp)) {
                 Text(
-                    text = "Fix tracking",
+                    text = if (isClosedEcosystem) "Update tracking" else "Fix tracking",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -120,16 +122,23 @@ fun FixTrackingScreen(
             }
         }
 
-        // Warm amber warning hero card
+        // Info hero (calm indigo for closed-ecosystem merchants; warm amber for fetch failures)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(
-                    Brush.linearGradient(listOf(AppPalette.FixWarnStart, AppPalette.FixWarnEnd))
+                    Brush.linearGradient(
+                        if (isClosedEcosystem) listOf(Color(0xFF1F2442), Color(0xFF141628))
+                        else listOf(AppPalette.FixWarnStart, AppPalette.FixWarnEnd)
+                    )
                 )
-                .border(1.dp, AppPalette.FixWarnBorder, RoundedCornerShape(24.dp))
+                .border(
+                    1.dp,
+                    if (isClosedEcosystem) Color(0xFF3E4A82) else AppPalette.FixWarnBorder,
+                    RoundedCornerShape(24.dp)
+                )
                 .padding(20.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -139,31 +148,35 @@ fun FixTrackingScreen(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(AppPalette.WarningYellow)
+                            .background(if (isClosedEcosystem) Color(0xFF6C7CFF).copy(alpha = 0.25f) else AppPalette.WarningYellow)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Warning,
+                            imageVector = if (isClosedEcosystem) Icons.Rounded.Info else Icons.Rounded.Warning,
                             contentDescription = null,
-                            tint = AppPalette.WarningText,
+                            tint = if (isClosedEcosystem) Color(0xFFBFDBFE) else AppPalette.WarningText,
                             modifier = Modifier.size(24.dp)
                         )
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = "Couldn't auto-fetch",
+                            text = if (isClosedEcosystem) "Tracked in $courierLabel app" else "Couldn't auto-fetch",
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White
                         )
                         Text(
-                            text = "${parcel.title} · $errorReasonCode",
+                            text = if (isClosedEcosystem) "${parcel.title} · Private API / app only" else "${parcel.title} · $errorReasonCode",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.72f)
                         )
                     }
                 }
                 Text(
-                    text = "The courier rejected our request, so the status may be out of date. Your parcel is not necessarily delayed.",
+                    text = if (isClosedEcosystem) {
+                        "$courierLabel manages deliveries behind their own app and private API. Open their page to check live status, update it below, or paste a third-party courier AWB (e.g., Delhivery / Shiprocket) to enable auto-tracking."
+                    } else {
+                        "The courier rejected our request, so the status may be out of date. Your parcel is not necessarily delayed."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
@@ -188,7 +201,7 @@ fun FixTrackingScreen(
                 modifier = Modifier.padding(18.dp)
             ) {
                 Text(
-                    text = "1. Check the tracking ID",
+                    text = if (isClosedEcosystem) "1. Switch to a courier AWB or link" else "1. Check the tracking ID",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -246,7 +259,7 @@ fun FixTrackingScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "2. Open courier page",
+                            text = if (isClosedEcosystem) "2. Open $courierLabel page" else "2. Open courier page",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface

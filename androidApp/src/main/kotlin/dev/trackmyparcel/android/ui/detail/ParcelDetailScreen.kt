@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.QrCode2
@@ -54,7 +55,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -101,6 +101,7 @@ private data class JourneyStep(
 fun ParcelDetailScreen(
     parcel: Parcel,
     courierLabel: String,
+    isClosedEcosystem: Boolean = false,
     onBack: () -> Unit,
     onShare: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -121,14 +122,6 @@ fun ParcelDetailScreen(
     val style = parcelCardStyle(parcel)
     var copied by remember { mutableStateOf(false) }
     var showConfirmSheet by remember { mutableStateOf(false) }
-    var pendingRemoval by remember { mutableStateOf(false) }
-
-    // Commit real delete only when user leaves the screen without tapping Undo.
-    DisposableEffect(Unit) {
-        onDispose {
-            if (pendingRemoval) onDelete()
-        }
-    }
 
     // Staggered `.rise` entrances matching HTML (0ms, 80ms, 140ms, 200ms)
     val heroRise = remember { Animatable(if (reduceMotion) 1f else 0f) }
@@ -161,7 +154,8 @@ fun ParcelDetailScreen(
     }
     val windowText = Formatters.formatWindow(parcel.eta.earliestDate, parcel.eta.latestDate)
     val lastError = parcel.sync.lastError
-    val showResolveCard = !parcel.stage.isTerminal && lastError != null
+    val showResolveCard = !parcel.stage.isTerminal && !isClosedEcosystem && lastError != null
+    val showClosedEcosystemCard = !parcel.stage.isTerminal && isClosedEcosystem
 
     val steps = remember(parcel) { buildJourneySteps(parcel, windowText) }
 
@@ -200,43 +194,33 @@ fun ParcelDetailScreen(
                     contentDescription = "Share tracking link",
                     onClick = { onShare(parcel.canonicalUrl ?: parcel.trackingUrl) }
                 )
-                if (!pendingRemoval) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.07f))
-                            .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
-                            .clickable { showConfirmSheet = true }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Remove parcel",
-                            tint = Color(0xFFFDA4AF),
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+                        .clickable { showConfirmSheet = true }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Remove parcel",
+                        tint = Color(0xFFFDA4AF),
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
             }
         }
 
-        AnimatedVisibility(visible = pendingRemoval, enter = fadeIn(), exit = fadeOut()) {
-            RemovedUndoState(
-                title = parcel.title,
-                onUndo = { pendingRemoval = false }
-            )
-        }
-
-        AnimatedVisibility(visible = !pendingRemoval, enter = fadeIn(), exit = fadeOut()) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp)
-            ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
                 // 1. Hero gradient card (`rounded-[24px]`)
                 Box(
                     modifier = Modifier
@@ -368,8 +352,74 @@ fun ParcelDetailScreen(
                     }
                 }
 
-                // 3. Conditional Resolve warning card (ONLY when a fetch fails)
-                if (showResolveCard) {
+                // 3. Closed-ecosystem info card (Amazon, Tata 1mg, Flipkart, etc.) OR conditional Resolve warning card
+                if (showClosedEcosystemCard) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFF6C7CFF).copy(alpha = 0.12f),
+                        contentColor = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFF93C5FD).copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = resolveRise.value.coerceIn(0f, 1f)
+                                translationY = (1f - resolveRise.value) * 30.dp.toPx()
+                            }
+                            .clickable(onClick = onFixTracking)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF6C7CFF).copy(alpha = 0.22f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = Color(0xFFBFDBFE),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Tracked in $courierLabel app",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Private API · tap to update or add courier AWB",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .padding(horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    text = "Update",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                } else if (showResolveCard) {
                     val errorCode = when (lastError) {
                         is SyncError.HttpFailure -> "HTTP ${lastError.code}"
                         SyncError.Offline -> "Offline"
@@ -474,7 +524,6 @@ fun ParcelDetailScreen(
                             )
                         }
                     }
-                }
             }
         }
     }
@@ -538,7 +587,7 @@ fun ParcelDetailScreen(
                         .background(Color(0xFFF43F5E))
                         .clickable {
                             showConfirmSheet = false
-                            pendingRemoval = true
+                            onDelete()
                         }
                 ) {
                     Text(
@@ -754,59 +803,6 @@ private fun JourneyStepRow(
                 text = step.subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                 color = Color.White.copy(alpha = if (step.state == StepState.UPCOMING) 0.9f else 0.5f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun RemovedUndoState(
-    title: String,
-    onUndo: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(top = 96.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Inventory2,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.4f),
-            modifier = Modifier.size(40.dp)
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = "Parcel removed",
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "$title is no longer tracked.",
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-            color = Color.White.copy(alpha = 0.5f),
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(18.dp))
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .height(44.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(999.dp))
-                .clickable(onClick = onUndo)
-                .padding(horizontal = 26.dp)
-        ) {
-            Text(
-                text = "Undo",
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White
             )
         }
     }

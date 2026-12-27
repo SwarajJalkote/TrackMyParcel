@@ -1,6 +1,13 @@
 package dev.trackmyparcel.core.parser
 
 import dev.trackmyparcel.core.model.CourierId
+import dev.trackmyparcel.core.model.ShipmentStage
+import kotlinx.datetime.Clock
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.net.URI
@@ -15,7 +22,9 @@ data class CourierRule(
     val urlPathRegex: String? = null,
     val queryKeys: List<String> = emptyList(),
     val trackingIdRegex: String? = null,
-    val trackingUrlTemplate: String? = null
+    val trackingUrlTemplate: String? = null,
+    val isClosedEcosystem: Boolean = false,
+    val keywords: List<String> = emptyList()
 )
 
 data class ParsedLink(
@@ -26,25 +35,48 @@ data class ParsedLink(
     val trackingNumber: String?,
     val suggestedTitle: String?,
     val confidence: Float,
-    val suggestedTrackingUrl: String? = null
+    val suggestedTrackingUrl: String? = null,
+    val isClosedEcosystem: Boolean = false,
+    val extractedExpectedDate: LocalDate? = null,
+    val extractedStage: ShipmentStage? = null,
+    val extractedStoreName: String? = null
 )
 
 interface TrackingLinkParser {
     fun parse(rawInput: String): ParsedLink
     fun courierDisplayName(courierId: CourierId): String
+    fun isClosedEcosystem(courierId: CourierId): Boolean
     fun allCouriers(): List<CourierRule>
 }
 
 class DefaultTrackingLinkParser(
-    private val rules: List<CourierRule> = loadDefaultCourierRules()
+    private val rules: List<CourierRule> = loadDefaultCourierRules(),
+    private val clock: Clock = Clock.System,
+    private val timeZoneProvider: () -> TimeZone = { TimeZone.currentSystemDefault() }
 ) : TrackingLinkParser {
 
     private val rulesById = rules.associateBy { CourierId(it.id) }
     private val urlExtractRegex = Regex("""https?://[^\s<>"')\]]+""", RegexOption.IGNORE_CASE)
     private val bareIdRegex = Regex("""^[A-Za-z0-9\-_]{6,32}$""")
+    private val amazonOrderIdRegex = Regex("""\b(\d{3}-\d{7}-\d{7})\b""")
+    private val embeddedOrderIdRegex = Regex(
+        """(?i)(?:order(?:\s*(?:id|no|number|#))?|tracking(?:\s*(?:id|no|number|#))?|awb(?:\s*(?:no|number|#))?)\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{5,24})"""
+    )
+    private val isoDateRegex = Regex("""\b(\d{4}-\d{2}-\d{2})\b""")
+    private val dayMonthYearRegex = Regex(
+        """(?i)\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(\d{4})?\b"""
+    )
+    private val monthDayYearRegex = Regex(
+        """(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})?\b"""
+    )
+    private val monthNumbers = mapOf(
+        "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5, "jun" to 6,
+        "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12
+    )
     private val volatileParams = setOf(
         "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
-        "fbclid", "gclid", "mc_eid", "ref", "ref_", "igshid", "si"
+        "fbclid", "gclid", "mc_eid", "ref", "ref_", "igshid", "si", "tag", "linkCode",
+        "ascsubtag", "psc", "sprefix", "crid", "dib", "dib_tag", "sr"
     )
     private val maxInputLength = 4096
 
@@ -52,6 +84,9 @@ class DefaultTrackingLinkParser(
 
     override fun courierDisplayName(courierId: CourierId): String =
         rulesById[courierId]?.displayName ?: courierId.value.replaceFirstChar { it.uppercase() }
+
+    override fun isClosedEcosystem(courierId: CourierId): Boolean =
+        rulesById[courierId]?.isClosedEcosystem == true
 
     override fun parse(rawInput: String): ParsedLink {
         val safeInput = rawInput.trim().take(maxInputLength)
@@ -67,9 +102,28 @@ class DefaultTrackingLinkParser(
             )
         }
 
+        val today = clock.now().toLocalDateTime(timeZoneProvider()).date
+        val expectedDate = extractExpectedDate(safeInput, today)
+        val inferredStage = extractStage(safeInput)
+        val extractedOrderId = extractEmbeddedOrderId(safeInput)
+
         val extractedUrl = urlExtractRegex.find(safeInput)?.value?.trimEnd('.', ',', ';')
         if (extractedUrl != null) {
-            return parseUrl(safeInput, extractedUrl)
+            val urlParsed = parseUrl(safeInput, extractedUrl)
+            val finalTrackingId = urlParsed.trackingNumber ?: extractedOrderId
+            return urlParsed.copy(
+                trackingNumber = finalTrackingId,
+                suggestedTitle = urlParsed.suggestedTitle?.let { current ->
+                    if (finalTrackingId != null && urlParsed.trackingNumber == null) {
+                        "${urlParsed.courierDisplayName} • ${finalTrackingId.takeLast(6)}"
+                    } else {
+                        current
+                    }
+                },
+                extractedExpectedDate = expectedDate,
+                extractedStage = inferredStage,
+                extractedStoreName = if (urlParsed.isClosedEcosystem) urlParsed.courierDisplayName else null
+            )
         }
 
         val compactToken = safeInput.replace(" ", "")
@@ -83,12 +137,14 @@ class DefaultTrackingLinkParser(
                 return ParsedLink(
                     rawInput = safeInput,
                     canonicalUrl = null,
-                    suggestedTrackingUrl = suggestedUrl,
                     courierId = CourierId(matchedRule.id),
                     courierDisplayName = matchedRule.displayName,
                     trackingNumber = id,
                     suggestedTitle = "${matchedRule.displayName} • ${id.takeLast(6)}",
-                    confidence = 0.85f
+                    confidence = 0.85f,
+                    suggestedTrackingUrl = suggestedUrl,
+                    isClosedEcosystem = matchedRule.isClosedEcosystem,
+                    extractedStoreName = if (matchedRule.isClosedEcosystem) matchedRule.displayName else null
                 )
             }
             return ParsedLink(
@@ -102,28 +158,46 @@ class DefaultTrackingLinkParser(
             )
         }
 
+        // Free-form share message without a URL (e.g., "Your Tata 1mg order 1MG12345 arriving 29 Dec is shipped")
+        val keywordRule = matchKeywordRule(safeInput)
+        val fallbackTitle = safeInput.lineSequence().firstOrNull()?.take(48)?.trim()
+        if (keywordRule != null) {
+            val id = extractedOrderId?.uppercase()
+            val suggestedUrl = id?.let { keywordRule.trackingUrlTemplate?.replace("{id}", it) }
+            val title = id?.let { "${keywordRule.displayName} • ${it.takeLast(6)}" }
+                ?: "${keywordRule.displayName} order"
+            return ParsedLink(
+                rawInput = safeInput,
+                canonicalUrl = null,
+                courierId = CourierId(keywordRule.id),
+                courierDisplayName = keywordRule.displayName,
+                trackingNumber = id,
+                suggestedTitle = title,
+                confidence = if (id != null) 0.72f else 0.55f,
+                suggestedTrackingUrl = suggestedUrl,
+                isClosedEcosystem = keywordRule.isClosedEcosystem,
+                extractedExpectedDate = expectedDate,
+                extractedStage = inferredStage,
+                extractedStoreName = if (keywordRule.isClosedEcosystem) keywordRule.displayName else null
+            )
+        }
+
         return ParsedLink(
             rawInput = safeInput,
             canonicalUrl = null,
             courierId = CourierId.GENERIC,
             courierDisplayName = "Other",
-            trackingNumber = null,
-            suggestedTitle = safeInput.lineSequence().firstOrNull()?.take(40)?.trim(),
-            confidence = 0.1f
+            trackingNumber = extractedOrderId,
+            suggestedTitle = extractedOrderId?.let { "Order • ${it.takeLast(6)}" } ?: fallbackTitle,
+            confidence = if (extractedOrderId != null) 0.3f else 0.1f,
+            extractedExpectedDate = expectedDate,
+            extractedStage = inferredStage
         )
     }
 
     private fun parseUrl(rawInput: String, rawUrl: String): ParsedLink {
         val uri = runCatching { URI(rawUrl) }.getOrNull()
-            ?: return ParsedLink(
-                rawInput = rawInput,
-                canonicalUrl = null,
-                courierId = CourierId.GENERIC,
-                courierDisplayName = "Other",
-                trackingNumber = null,
-                suggestedTitle = null,
-                confidence = 0f
-            )
+            ?: return ParsedLink(rawInput, null, CourierId.GENERIC, "Other", null, null, 0f)
 
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") {
@@ -168,30 +242,100 @@ class DefaultTrackingLinkParser(
             return ParsedLink(
                 rawInput = rawInput,
                 canonicalUrl = canonicalUrl,
-                suggestedTrackingUrl = canonicalUrl,
                 courierId = CourierId(matchedRule.id),
                 courierDisplayName = matchedRule.displayName,
                 trackingNumber = trackingNumber,
                 suggestedTitle = title,
-                confidence = if (trackingNumber != null) 0.95f else 0.7f
+                confidence = if (trackingNumber != null) 0.95f else 0.7f,
+                suggestedTrackingUrl = canonicalUrl,
+                isClosedEcosystem = matchedRule.isClosedEcosystem
             )
         }
 
         val genericId = cleanedParams.entries.firstOrNull { (k, _) ->
-            k.lowercase() in setOf("tracking", "trackingnumber", "awb", "id", "order", "code")
+            k.lowercase() in setOf("tracking", "trackingnumber", "awb", "id", "order", "orderid", "order_id", "code")
         }?.value
         val hostLabel = host.substringBefore('.').replaceFirstChar { it.uppercase() }
 
         return ParsedLink(
             rawInput = rawInput,
             canonicalUrl = canonicalUrl,
-            suggestedTrackingUrl = canonicalUrl,
             courierId = CourierId.GENERIC,
             courierDisplayName = hostLabel,
             trackingNumber = genericId,
             suggestedTitle = genericId?.let { "$hostLabel • ${it.takeLast(6)}" } ?: "$hostLabel parcel",
-            confidence = if (genericId != null) 0.55f else 0.4f
+            confidence = if (genericId != null) 0.55f else 0.4f,
+            suggestedTrackingUrl = canonicalUrl
         )
+    }
+
+    private fun matchKeywordRule(text: String): CourierRule? {
+        val lower = text.lowercase()
+        return rules.firstOrNull { rule ->
+            rule.keywords.any { kw -> kw.lowercase() in lower }
+        } ?: rules.firstOrNull { rule ->
+            rule.displayName.length >= 4 && rule.displayName.lowercase() in lower
+        }
+    }
+
+    private fun extractEmbeddedOrderId(text: String): String? {
+        amazonOrderIdRegex.find(text)?.groupValues?.getOrNull(1)?.let { return it }
+        val match = embeddedOrderIdRegex.find(text)?.groupValues?.getOrNull(1)
+        return match?.takeIf { candidate -> candidate.any { it.isDigit() } && candidate.length >= 6 }
+    }
+
+    private fun extractExpectedDate(text: String, today: LocalDate): LocalDate? {
+        val lower = text.lowercase()
+        if ("arriving today" in lower || "delivery today" in lower || "delivering today" in lower ||
+            "out for delivery" in lower
+        ) {
+            return today
+        }
+        if ("arriving tomorrow" in lower || "delivery tomorrow" in lower || "expected tomorrow" in lower) {
+            return today.plus(1, DateTimeUnit.DAY)
+        }
+        isoDateRegex.find(text)?.groupValues?.getOrNull(1)?.let { iso ->
+            runCatching { LocalDate.parse(iso) }.getOrNull()?.let { return it }
+        }
+        dayMonthYearRegex.find(text)?.let { match ->
+            val day = match.groupValues[1].toIntOrNull()
+            val month = monthNumbers[match.groupValues[2].lowercase().take(3)]
+            val year = match.groupValues[3].toIntOrNull() ?: today.year
+            if (day != null && month != null) {
+                runCatching {
+                    val candidate = LocalDate(year, month, day)
+                    if (match.groupValues[3].isEmpty() && candidate < today) LocalDate(year + 1, month, day) else candidate
+                }.getOrNull()?.let { return it }
+            }
+        }
+        monthDayYearRegex.find(text)?.let { match ->
+            val month = monthNumbers[match.groupValues[1].lowercase().take(3)]
+            val day = match.groupValues[2].toIntOrNull()
+            val year = match.groupValues[3].toIntOrNull() ?: today.year
+            if (day != null && month != null) {
+                runCatching {
+                    val candidate = LocalDate(year, month, day)
+                    if (match.groupValues[3].isEmpty() && candidate < today) LocalDate(year + 1, month, day) else candidate
+                }.getOrNull()?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun extractStage(text: String): ShipmentStage? {
+        val lower = text.lowercase()
+        return when {
+            "out for delivery" in lower -> ShipmentStage.OUT_FOR_DELIVERY
+            "has been delivered" in lower || "was delivered" in lower || "order delivered" in lower ->
+                ShipmentStage.DELIVERED
+            "cancelled" in lower || "canceled" in lower -> ShipmentStage.CANCELLED
+            "returned" in lower || "rto" in lower -> ShipmentStage.RETURNED_TO_SENDER
+            "shipped" in lower || "dispatched" in lower || "in transit" in lower || "on the way" in lower ->
+                ShipmentStage.IN_TRANSIT
+            "order placed" in lower || "order confirmed" in lower || "confirmed" in lower ->
+                ShipmentStage.LABEL_CREATED
+            else -> null
+        }
     }
 
     private fun extractTrackingId(

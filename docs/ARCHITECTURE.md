@@ -814,28 +814,20 @@ flowchart LR
 
 ---
 
-## 14. Open Items (Android App — Post-V1.0 Backlog)
+## 14. Open Items (Android App — Post-V1.0 Status)
 
-Planned items only (no implementation yet):
+### Completed (Post-v1.0.0 on `main`)
+1. **Smooth navigation to Home on parcel removal (`Fixed`):** Removed the double-pop `DisposableEffect` bug in `ParcelDetailScreen`; tapping *Remove parcel* pops cleanly to `HomeScreen` once (caching the parcel snapshot during the exit transition) and shows a Snackbar **Undo** backed by `ParcelRepository.restore(...)`.
+2. **Amazon, Tata 1mg & closed-ecosystem / self-delivery merchants (`Implemented`):**
+   - Added 22+ self-delivery / private-API merchants in `courier_rules.json` with `isClosedEcosystem = true` and keyword matching (Amazon India/Global, Tata 1mg, Flipkart, Myntra, Ajio, Nykaa, Meesho, PharmEasy, JioMart, FirstCry, Apple, Croma, Reliance Digital, BigBasket, Blinkit, Zepto, IKEA, Decathlon, Purplle, Lenskart, Zara, H&M, Shopify Shop).
+   - Extended `DefaultTrackingLinkParser` to extract order/tracking IDs (e.g., `404-1234567-7654321`, `1MG...`, `order ID ...`), expected delivery dates (`30 Dec 2026`, `arriving today/tomorrow`, ISO dates), and inferred shipment stages directly from messy share-sheet text — even when no URL is included (zero `READ_SMS` permission, zero auth/CAPTCHA bypasses).
+   - `ProviderRegistry` short-circuits closed-ecosystem merchants to `ManualOnlyProvider` so they never show false `Couldn't auto-fetch` errors.
+   - `AddParcelSheet` shows an honest info note, auto-expands optional details, and pre-fills extracted dates; `HomeScreen` shows `In {Merchant} app`; `ParcelDetailScreen` and `FixTrackingScreen` show an indigo *Tracked in {Merchant} app* card with **Open page**, manual status update, and optional AWB switch (for upgrading to live tracking when handed off to a 3rd-party courier).
+3. **Search coverage & deduplication (`Implemented`):** Consolidated search into `matchesParcelSearch(...)` covering `title`, `storeName`, `trackingNumber`, `courierId`, courier display name, `origin`, `currentLocation`, `destination`, and `notes`.
+4. **Long Home card titles (`Implemented`):** Switched Home card headlines to `maxLines = 2` with `heightIn(min = 176.dp)`.
+5. **Launcher label wrap (`Implemented`):** Changed `app_name` in `strings.xml` to `Track My Parcel` so it wraps cleanly on word boundaries.
+6. **Code cleanup (`Implemented`):** Removed unused `CurvedHeroRouteCanvas` helper from `VisualComponents.kt`.
 
-### Bug Fixes
-1. **Smooth navigation to Home on parcel removal:**
-   - **Issue:** When a parcel is removed from `ParcelDetailScreen`, the screen flashes/goes black instead of smoothly returning to `HomeScreen`.
-   - **Expected behavior:** Tapping *Remove parcel* should smoothly animate back to `HomeScreen` (with optional snackbar **Undo** on Home) without rendering an empty/null detail destination.
-   - **Design direction:** Trigger `popBackStack()` cleanly *before* deleting the DB row (or hold a snapshot while popping) so `if (parcel != null)` never leaves an empty black screen during the exit transition.
-
-### Closed-Ecosystem & Private-API Merchants (Amazon, Tata 1mg, etc.)
-2. **Support for Amazon, Tata 1mg, and similar companies** that don't expose public tracking URLs, hide tracking IDs, or keep order status behind private/authenticated APIs:
-   - **No anti-bot / auth bypass:** Never bypass CAPTCHAs, login walls, or private API access controls.
-   - **Declarative rules (`courier_rules.json`):** Add **Tata 1mg** (`1mg.com`) and expand handling for share-sheet messages that omit standard tracking IDs or canonical URLs.
-   - **Clear capability labeling:** Surface an honest badge/message (*"Private API / sign-in required"*) with one-tap **Open in store/browser** and quick inline editing for product name, company, ordered date, expected date, and stage.
-   - **Candidate local-first extraction paths (to evaluate before coding):**
-     - **Paste / Share order text update:** Let users share or paste order confirmation / dispatch text (zero `READ_SMS` permission) to extract dates, status, and product/company names locally.
-     - **Optional user-signed-in WebView reader (opt-in):** User logs in themselves on-device in a sandboxed view with read-only extraction of their own order ETA (never stores passwords or sends data off-device).
-     - **Email/EML import (manual):** Import a single order-confirmation file/message to populate product name, ordered date, and ETA.
-
-### Minor Polish Items
-3. **Search coverage:** Include `store_name` (company), `origin.label`, `currentLocation.label`, and courier display name in Home search, and deduplicate filter logic between `MainViewModel` and `HomeScreen`.
-4. **Long card titles:** Allow optional 2-line wrapping on Home cards for long `Product - Company` names.
-5. **Launcher label wrap:** Review app label spacing where `TrackMyParcel` wraps as `TrackMyParce / l` on Pixel's share sheet.
-6. **Code & release hygiene:** Remove unused `CurvedHeroRouteCanvas` helper; configure a real release signing keystore (`keystore.properties` / GitHub Actions secrets when quota resets).
+### Remaining (Requires User Input / Later Milestone)
+- **Production release signing keystore:** Configure gitignored `keystore.properties` (or GitHub Actions secrets once quota resets) before distributing publicly.
+- **Optional future extraction paths:** User-signed-in sandboxed WebView reader (opt-in) and manual `.eml` order-confirmation import.

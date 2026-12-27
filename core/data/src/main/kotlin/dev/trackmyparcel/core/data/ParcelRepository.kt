@@ -46,7 +46,9 @@ data class NewParcelDraft(
     val capability: ProviderCapability,
     val destination: GeoPlace? = null,
     val userExpectedDateOverride: LocalDate? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val storeName: String? = null,
+    val initialStage: ShipmentStage = ShipmentStage.AWAITING_UPDATE
 )
 
 sealed interface AddResult {
@@ -94,6 +96,7 @@ interface ParcelRepository {
     suspend fun applySyncResult(id: ParcelId, capability: ProviderCapability, result: FetchResult, now: Instant)
     suspend fun markTodayNotified(ids: List<ParcelId>, date: LocalDate)
     suspend fun markStageNotified(id: ParcelId, stage: ShipmentStage)
+    suspend fun restore(parcel: Parcel)
     suspend fun delete(id: ParcelId)
     suspend fun clearDelivered()
     suspend fun clearAll()
@@ -183,13 +186,13 @@ class SqlDelightParcelRepository(
         queries.insertParcel(
             id = id.value,
             title = draft.title.trim().ifEmpty { "Parcel" },
-            store_name = null,
+            store_name = draft.storeName?.trim()?.ifEmpty { null },
             tracking_url = draft.trackingUrl.trim(),
             canonical_url = draft.canonicalUrl,
             courier_id = draft.courierId.value,
             tracking_number = draft.trackingNumber?.trim()?.ifEmpty { null },
             capability = draft.capability.name,
-            stage = ShipmentStage.AWAITING_UPDATE.name,
+            stage = draft.initialStage.name,
             origin_json = null,
             current_location_json = null,
             destination_json = draft.destination?.let { json.encodeToString(it) },
@@ -355,6 +358,52 @@ class SqlDelightParcelRepository(
 
     override suspend fun markStageNotified(id: ParcelId, stage: ShipmentStage) = withContext(ioDispatcher) {
         queries.markStageNotified(last_notified_stage = stage.name, id = id.value)
+    }
+
+    override suspend fun restore(parcel: Parcel) = withContext(ioDispatcher) {
+        db.transaction {
+            val dup = queries.selectParcelById(parcel.id.value).executeAsOneOrNull()
+            if (dup != null) return@transaction
+            queries.insertParcel(
+                id = parcel.id.value,
+                title = parcel.title,
+                store_name = parcel.storeName,
+                tracking_url = parcel.trackingUrl,
+                canonical_url = parcel.canonicalUrl,
+                courier_id = parcel.courierId.value,
+                tracking_number = parcel.trackingNumber,
+                capability = parcel.capability.name,
+                stage = parcel.stage.name,
+                origin_json = parcel.origin?.let { json.encodeToString(it) },
+                current_location_json = parcel.currentLocation?.let { json.encodeToString(it) },
+                destination_json = parcel.destination?.let { json.encodeToString(it) },
+                ordered_date = parcel.orderedDate?.toString(),
+                carrier_expected_date = parcel.carrierExpectedDate?.toString(),
+                user_expected_date_override = parcel.userExpectedDateOverride?.toString(),
+                actual_delivered_date = parcel.actualDeliveredDate?.toString(),
+                notes = parcel.notes,
+                etag = null,
+                last_attempt_at = parcel.sync.lastAttemptAt?.toEpochMilliseconds(),
+                last_success_at = parcel.sync.lastSuccessAt?.toEpochMilliseconds(),
+                consecutive_failures = parcel.sync.consecutiveFailures.toLong(),
+                next_eligible_at = parcel.sync.nextEligibleAt?.toEpochMilliseconds(),
+                last_error_json = parcel.sync.lastError?.let { json.encodeToString(it) },
+                last_notified_today_date = parcel.sync.lastNotifiedTodayDate?.toString(),
+                last_notified_stage = parcel.sync.lastNotifiedStage?.name,
+                created_at = parcel.createdAt.toEpochMilliseconds(),
+                updated_at = parcel.updatedAt.toEpochMilliseconds()
+            )
+            for (ev in parcel.events) {
+                queries.upsertEvent(
+                    id = ev.id,
+                    parcel_id = parcel.id.value,
+                    occurred_at = ev.occurredAt.toEpochMilliseconds(),
+                    description = ev.description,
+                    location_json = ev.location?.let { json.encodeToString(it) },
+                    inferred_stage = ev.inferredStage?.name
+                )
+            }
+        }
     }
 
     override suspend fun delete(id: ParcelId) = withContext(ioDispatcher) {

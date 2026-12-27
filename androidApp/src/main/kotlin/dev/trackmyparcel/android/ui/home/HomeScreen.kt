@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.trackmyparcel.android.ui.Formatters
 import dev.trackmyparcel.android.ui.HomeUiState
+import dev.trackmyparcel.android.ui.matchesParcelSearch
 import dev.trackmyparcel.android.ui.components.CardTruckRouteBar
 import dev.trackmyparcel.android.ui.components.CourierLogoBadge
 import dev.trackmyparcel.android.ui.components.GlassCircleIconButton
@@ -112,6 +114,7 @@ fun HomeScreen(
     state: HomeUiState,
     snackbarHostState: SnackbarHostState,
     courierName: (CourierId) -> String,
+    isClosedEcosystem: (CourierId) -> Boolean = { false },
     onSelectSection: (ParcelSection) -> Unit,
     onSearchChange: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -302,16 +305,9 @@ fun HomeScreen(
                         .fillMaxWidth()
                 ) { pageIndex ->
                     val pageSection = ParcelSection.entries[pageIndex]
-                    val q = state.searchQuery.trim().lowercase()
                     val pageParcels = state.allParcels
                         .filter { it.section == pageSection }
-                        .filter { p ->
-                            q.isEmpty() ||
-                                p.title.lowercase().contains(q) ||
-                                p.trackingNumber?.lowercase()?.contains(q) == true ||
-                                p.courierId.value.lowercase().contains(q) ||
-                                p.destination?.label?.lowercase()?.contains(q) == true
-                        }
+                        .filter { p -> matchesParcelSearch(p, state.searchQuery, courierName(p.courierId)) }
                         .sortedWith(
                             compareBy<Parcel> { it.effectiveExpectedDate ?: LocalDate(9999, 12, 31) }
                                 .thenByDescending { it.updatedAt }
@@ -347,6 +343,7 @@ fun HomeScreen(
                                     GradientParcelCard(
                                         parcel = parcel,
                                         courierLabel = courierName(parcel.courierId),
+                                        closedEcosystem = isClosedEcosystem(parcel.courierId),
                                         entranceDelayMs = (idx.coerceAtMost(4)) * 100,
                                         reduceMotion = reduceMotion,
                                         onClick = { onParcelClick(parcel.id) },
@@ -536,6 +533,7 @@ private fun SegmentedWhitePillTabs(
 private fun GradientParcelCard(
     parcel: Parcel,
     courierLabel: String,
+    closedEcosystem: Boolean,
     entranceDelayMs: Int,
     reduceMotion: Boolean,
     onClick: () -> Unit,
@@ -563,7 +561,7 @@ private fun GradientParcelCard(
         }
     }
 
-    val hasFetchError = !parcel.stage.isTerminal && parcel.sync.lastError != null
+    val hasFetchError = !parcel.stage.isTerminal && !closedEcosystem && parcel.sync.lastError != null
     val expected = parcel.effectiveExpectedDate
     val etaText = when {
         parcel.stage == ShipmentStage.DELIVERED && parcel.actualDeliveredDate != null ->
@@ -572,11 +570,11 @@ private fun GradientParcelCard(
         else -> "No date yet"
     }
 
-    // Shared 176.dp card height matching HTML `.card`
+    // 176.dp baseline card height, allowing graceful expansion for 2-line headlines
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(176.dp)
+            .heightIn(min = 176.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -594,11 +592,11 @@ private fun GradientParcelCard(
             .padding(16.dp)
     ) {
         Column(
-            verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize()
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            // Top row (h-10): cached/bundled courier logo badge + title + courier subtitle
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
+            // Top row: cached/bundled courier logo badge + up to 2-line headline + courier subtitle
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {
                 CourierLogoBadge(
                     courierId = parcel.courierId,
                     canonicalUrl = parcel.canonicalUrl,
@@ -612,10 +610,10 @@ private fun GradientParcelCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = Formatters.parcelHeadline(parcel),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 19.sp),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
@@ -735,7 +733,11 @@ private fun GradientParcelCard(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (parcel.events.isEmpty()) "No data yet" else parcel.stage.displayLabel,
+                                text = when {
+                                    closedEcosystem && parcel.stage == ShipmentStage.AWAITING_UPDATE -> "In $courierLabel app"
+                                    parcel.events.isEmpty() && parcel.stage == ShipmentStage.AWAITING_UPDATE -> "No data yet"
+                                    else -> parcel.stage.displayLabel
+                                },
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White.copy(alpha = 0.85f)

@@ -51,9 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -446,124 +444,6 @@ fun CardTruckRouteBar(
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = if (isIdleSlate) 0.55f else 0.78f),
                 fontWeight = if (isDelivered) FontWeight.Bold else FontWeight.Medium
-            )
-        }
-    }
-}
-
-/**
- * Curved wavy dashed Bezier route path matching the Live Tracking Hero card mockup.
- */
-@Composable
-fun CurvedHeroRouteCanvas(
-    route: RouteProgress,
-    stage: ShipmentStage,
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    val originText = route.originLabel ?: "Source"
-    val destText = route.destinationLabel ?: "Destination"
-    val targetFraction = route.fraction.coerceIn(0.08f, 1f)
-    val fraction by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = AppMotion.progressSpring(),
-        label = "curved_fraction"
-    )
-    val pulse by rememberInfiniteTransition(label = "hero_pulse").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "hero_pulse_val"
-    )
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(86.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val start = Offset(20.dp.toPx(), h * 0.76f)
-            val end = Offset(w - 22.dp.toPx(), h * 0.30f)
-
-            val path = Path().apply {
-                moveTo(start.x, start.y)
-                cubicTo(
-                    w * 0.34f, h * 0.08f,
-                    w * 0.56f, h * 0.82f,
-                    end.x, end.y
-                )
-            }
-
-            // Full dashed arc
-            drawPath(
-                path = path,
-                color = Color.White.copy(alpha = 0.55f),
-                style = Stroke(
-                    width = 3.2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 14f), 0f)
-                )
-            )
-
-            // Source dot
-            drawCircle(color = Color.White, radius = 6.dp.toPx(), center = start)
-
-            // Destination glowing dot
-            drawCircle(
-                color = Color.White.copy(alpha = 0.25f + (1f - pulse) * 0.15f),
-                radius = 12.dp.toPx() + pulse * 4.dp.toPx(),
-                center = end
-            )
-            drawCircle(color = Color.White, radius = 7.dp.toPx(), center = end)
-
-            // Position along cubic curve
-            val measure = PathMeasure().apply { setPath(path, false) }
-            val pos = measure.getPosition(measure.length * fraction.coerceIn(0.06f, 0.96f))
-
-            if (stage != ShipmentStage.DELIVERED && stage != ShipmentStage.CANCELLED) {
-                drawCircle(
-                    color = Color.White.copy(alpha = (1f - pulse) * 0.32f),
-                    radius = 14.dp.toPx() + pulse * 10.dp.toPx(),
-                    center = pos
-                )
-                drawCircle(color = Color.White, radius = 14.dp.toPx(), center = pos)
-                // Little red-accent truck glyph drawn cleanly as vector-like rects
-                val tw = 12.dp.toPx()
-                drawRoundRect(
-                    color = accentColor,
-                    topLeft = Offset(pos.x - tw * 0.55f, pos.y - tw * 0.36f),
-                    size = androidx.compose.ui.geometry.Size(tw * 0.7f, tw * 0.56f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                )
-                drawRoundRect(
-                    color = AppPalette.SunsetStart,
-                    topLeft = Offset(pos.x + tw * 0.18f, pos.y - tw * 0.22f),
-                    size = androidx.compose.ui.geometry.Size(tw * 0.4f, tw * 0.42f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
-                )
-                drawCircle(color = Color(0xFF1A1A26), radius = 2.dp.toPx(), center = Offset(pos.x - tw * 0.25f, pos.y + tw * 0.24f))
-                drawCircle(color = Color(0xFF1A1A26), radius = 2.dp.toPx(), center = Offset(pos.x + tw * 0.34f, pos.y + tw * 0.24f))
-            }
-        }
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
-        ) {
-            Text(
-                text = originText,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.85f)
-            )
-            Text(
-                text = destText,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.92f),
-                fontWeight = FontWeight.SemiBold
             )
         }
     }

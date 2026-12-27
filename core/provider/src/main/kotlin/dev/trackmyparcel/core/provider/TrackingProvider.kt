@@ -49,10 +49,12 @@ interface TrackingProvider {
 
 class ProviderRegistry(
     private val providers: List<TrackingProvider>,
-    private val fallback: TrackingProvider = ManualOnlyProvider()
+    private val fallback: TrackingProvider = ManualOnlyProvider(),
+    private val closedEcosystemCouriers: Set<CourierId> = emptySet()
 ) {
-    /** Single deterministic resolution order: PUBLIC_API -> BYOK_API -> STRUCTURED_PAGE -> MANUAL_ONLY. */
+    /** Single deterministic resolution order: closed-ecosystem -> PUBLIC_API -> BYOK_API -> STRUCTURED_PAGE -> MANUAL_ONLY. */
     fun resolve(request: FetchRequest): TrackingProvider {
+        if (request.courierId in closedEcosystemCouriers) return fallback
         val priority = listOf(
             ProviderCapability.PUBLIC_API,
             ProviderCapability.BYOK_API,

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,6 +41,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +91,15 @@ fun AddParcelSheet(
     val parsed = remember(rawInput) { parseInput(rawInput) }
     val citySuggestions = remember(destination) {
         if (destination.length >= 2) searchCities(destination) else emptyList()
+    }
+
+    LaunchedEffect(parsed.extractedExpectedDate, parsed.isClosedEcosystem) {
+        if (expectedDate.isBlank() && parsed.extractedExpectedDate != null) {
+            expectedDate = parsed.extractedExpectedDate.toString()
+        }
+        if (parsed.isClosedEcosystem || parsed.extractedExpectedDate != null) {
+            showDetails = true
+        }
     }
 
     ModalBottomSheet(
@@ -228,12 +239,29 @@ fun AddParcelSheet(
                     }
                     Spacer(Modifier.width(8.dp))
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = if (parsed.isClosedEcosystem) Icons.Rounded.Info else Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = AppPalette.Emerald,
+                        tint = if (parsed.isClosedEcosystem) Color(0xFF93C5FD) else AppPalette.Emerald,
                         modifier = Modifier.size(24.dp)
                     )
                 }
+            }
+
+            AnimatedVisibility(
+                visible = rawInput.isNotBlank() && parsed.isClosedEcosystem,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Text(
+                    text = "${parsed.courierDisplayName} tracks deliveries in their own app/API. We'll save your link, order ID, and expected date locally — you can also paste a courier AWB later.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                )
             }
 
             // Borderless filled Name (optional) input

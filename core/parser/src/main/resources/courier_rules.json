@@ -91,18 +91,222 @@
   {
     "id": "amazon",
     "displayName": "Amazon",
-    "hosts": ["amazon.com", "www.amazon.com", "amazon.in", "www.amazon.in", "amzn.in", "amzn.to", "a.co"],
-    "urlPathRegex": "/progress-tracker/package/(?:ref=[^/]+)?",
-    "queryKeys": ["orderId", "shipmentId", "packageIndex"],
-    "trackingIdRegex": "^TBA\\d{12}$"
+    "hosts": ["amazon.com", "www.amazon.com", "smile.amazon.com", "amazon.in", "www.amazon.in", "amzn.in", "amzn.to", "a.co"],
+    "urlPathRegex": "/(?:progress-tracker/package|gp/your-account/order-details|your-orders/order-details)/([A-Za-z0-9\\-]{6,25})",
+    "queryKeys": ["orderId", "orderID", "shipmentId", "packageIndex"],
+    "trackingIdRegex": "^(?:TBA\\d{12}|\\d{3}-\\d{7}-\\d{7})$",
+    "isClosedEcosystem": true,
+    "keywords": ["amazon.in", "amazon.com", "amzn.in", "amazon"]
+  },
+  {
+    "id": "1mg",
+    "displayName": "Tata 1mg",
+    "hosts": ["1mg.com", "www.1mg.com", "tata1mg.com", "www.tata1mg.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["order_id", "orderId", "id"],
+    "trackingIdRegex": "^1MG[A-Za-z0-9]{6,18}$",
+    "isClosedEcosystem": true,
+    "keywords": ["tata 1mg", "1mg"]
   },
   {
     "id": "flipkart",
     "displayName": "Flipkart",
-    "hosts": ["flipkart.com", "www.flipkart.com", "dl.flipkart.com"],
+    "hosts": ["flipkart.com", "www.flipkart.com", "dl.flipkart.com", "fkrt.it", "fkrt.co"],
     "urlPathRegex": "/order_details",
     "queryKeys": ["order_id", "item_id"],
-    "trackingIdRegex": "^OD\\d{15,20}$"
+    "trackingIdRegex": "^OD\\d{15,20}$",
+    "isClosedEcosystem": true,
+    "keywords": ["flipkart"]
+  },
+  {
+    "id": "myntra",
+    "displayName": "Myntra",
+    "hosts": ["myntra.com", "www.myntra.com", "myntr.it"],
+    "urlPathRegex": "/my/order/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id", "id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["myntra"]
+  },
+  {
+    "id": "ajio",
+    "displayName": "Ajio",
+    "hosts": ["ajio.com", "www.ajio.com"],
+    "urlPathRegex": "/my-account/order-details/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id", "orderCode"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["ajio"]
+  },
+  {
+    "id": "nykaa",
+    "displayName": "Nykaa",
+    "hosts": ["nykaa.com", "www.nykaa.com", "nykaafashion.com", "www.nykaafashion.com", "nykaaman.com", "www.nykaaman.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id", "id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["nykaa"]
+  },
+  {
+    "id": "meesho",
+    "displayName": "Meesho",
+    "hosts": ["meesho.com", "www.meesho.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["order_id", "orderId"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["meesho"]
+  },
+  {
+    "id": "pharmeasy",
+    "displayName": "PharmEasy",
+    "hosts": ["pharmeasy.in", "www.pharmeasy.in"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["pharmeasy"]
+  },
+  {
+    "id": "jiomart",
+    "displayName": "JioMart",
+    "hosts": ["jiomart.com", "www.jiomart.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["jiomart", "jio mart"]
+  },
+  {
+    "id": "firstcry",
+    "displayName": "FirstCry",
+    "hosts": ["firstcry.com", "www.firstcry.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id", "oid"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["firstcry"]
+  },
+  {
+    "id": "apple",
+    "displayName": "Apple",
+    "hosts": ["apple.com", "www.apple.com", "secure.store.apple.com"],
+    "urlPathRegex": "/order/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order"],
+    "trackingIdRegex": "^W\\d{9,12}$",
+    "isClosedEcosystem": true,
+    "keywords": ["apple store", "apple.com"]
+  },
+  {
+    "id": "croma",
+    "displayName": "Croma",
+    "hosts": ["croma.com", "www.croma.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["croma"]
+  },
+  {
+    "id": "reliancedigital",
+    "displayName": "Reliance Digital",
+    "hosts": ["reliancedigital.in", "www.reliancedigital.in"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["reliance digital"]
+  },
+  {
+    "id": "bigbasket",
+    "displayName": "BigBasket",
+    "hosts": ["bigbasket.com", "www.bigbasket.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["bigbasket", "big basket"]
+  },
+  {
+    "id": "blinkit",
+    "displayName": "Blinkit",
+    "hosts": ["blinkit.com", "www.blinkit.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["blinkit"]
+  },
+  {
+    "id": "zepto",
+    "displayName": "Zepto",
+    "hosts": ["zeptonow.com", "www.zeptonow.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["zepto"]
+  },
+  {
+    "id": "ikea",
+    "displayName": "IKEA",
+    "hosts": ["ikea.com", "www.ikea.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "orderNumber", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["ikea"]
+  },
+  {
+    "id": "decathlon",
+    "displayName": "Decathlon",
+    "hosts": ["decathlon.in", "www.decathlon.in", "decathlon.com", "www.decathlon.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["decathlon"]
+  },
+  {
+    "id": "purplle",
+    "displayName": "Purplle",
+    "hosts": ["purplle.com", "www.purplle.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["purplle"]
+  },
+  {
+    "id": "lenskart",
+    "displayName": "Lenskart",
+    "hosts": ["lenskart.com", "www.lenskart.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["lenskart"]
+  },
+  {
+    "id": "zara",
+    "displayName": "Zara",
+    "hosts": ["zara.com", "www.zara.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["zara"]
+  },
+  {
+    "id": "hm",
+    "displayName": "H&M",
+    "hosts": ["hm.com", "www.hm.com", "www2.hm.com"],
+    "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
+    "queryKeys": ["orderId", "order_id"],
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["h&m"]
   },
   {
     "id": "shopify",
@@ -110,6 +314,8 @@
     "hosts": ["shop.app", "www.shop.app"],
     "urlPathRegex": "/track/([A-Za-z0-9\\-_]{6,40})",
     "queryKeys": ["order", "tracking"],
-    "trackingIdRegex": null
+    "trackingIdRegex": null,
+    "isClosedEcosystem": true,
+    "keywords": ["shop.app"]
   }
 ]

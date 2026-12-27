@@ -30,11 +30,25 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
+/** Single owner for parcel search matching across title, company, tracking ID, courier, route, and notes. */
+fun matchesParcelSearch(parcel: Parcel, rawQuery: String, courierDisplayName: String): Boolean {
+    val q = rawQuery.trim().lowercase()
+    if (q.isEmpty()) return true
+    return parcel.title.lowercase().contains(q) ||
+        parcel.storeName?.lowercase()?.contains(q) == true ||
+        parcel.trackingNumber?.lowercase()?.contains(q) == true ||
+        parcel.courierId.value.lowercase().contains(q) ||
+        courierDisplayName.lowercase().contains(q) ||
+        parcel.origin?.label?.lowercase()?.contains(q) == true ||
+        parcel.currentLocation?.label?.lowercase()?.contains(q) == true ||
+        parcel.destination?.label?.lowercase()?.contains(q) == true ||
+        parcel.notes?.lowercase()?.contains(q) == true
+}
+
 data class HomeUiState(
     val selectedSection: ParcelSection = ParcelSection.IN_TRANSIT,
     val searchQuery: String = "",
     val allParcels: List<Parcel> = emptyList(),
-    val visibleParcels: List<Parcel> = emptyList(),
     val inTransitCount: Int = 0,
     val deliveredCount: Int = 0,
     val cancelledCount: Int = 0,
@@ -47,6 +61,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val isRefreshing = MutableStateFlow(false)
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+    private val _pendingUndoParcel = MutableStateFlow<Parcel?>(null)
+    val pendingUndoParcel: StateFlow<Parcel?> = _pendingUndoParcel.asStateFlow()
 
     val settings: StateFlow<AppSettings> = container.settingsStore.settings
 
@@ -56,25 +72,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         searchQuery,
         isRefreshing
     ) { all, section, query, refreshing ->
-        val q = query.trim().lowercase()
-        val filtered = all
-            .filter { it.section == section }
-            .filter { p ->
-                q.isEmpty() ||
-                    p.title.lowercase().contains(q) ||
-                    p.trackingNumber?.lowercase()?.contains(q) == true ||
-                    p.courierId.value.lowercase().contains(q) ||
-                    p.destination?.label?.lowercase()?.contains(q) == true
-            }
-            .sortedWith(
-                compareBy<Parcel> { it.effectiveExpectedDate ?: LocalDate(9999, 12, 31) }
-                    .thenByDescending { it.updatedAt }
-            )
         HomeUiState(
             selectedSection = section,
             searchQuery = query,
             allParcels = all,
-            visibleParcels = filtered,
             inTransitCount = all.count { it.section == ParcelSection.IN_TRANSIT },
             deliveredCount = all.count { it.section == ParcelSection.DELIVERED },
             cancelledCount = all.count { it.section == ParcelSection.CANCELLED },
@@ -104,6 +105,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun courierDisplayName(courierId: dev.trackmyparcel.core.model.CourierId): String =
         container.linkParser.courierDisplayName(courierId)
+
+    fun isClosedEcosystem(courierId: dev.trackmyparcel.core.model.CourierId): Boolean =
+        container.linkParser.isClosedEcosystem(courierId)
 
     fun refreshOnAppOpen() {
         viewModelScope.launch {
@@ -161,7 +165,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             }
             val expectedDate = expectedDateText.trim().takeIf { it.isNotEmpty() }?.let {
                 runCatching { LocalDate.parse(it) }.getOrNull()
-            }
+            } ?: parsed.extractedExpectedDate
             val resolvedProvider = container.providerRegistry.resolve(
                 FetchRequest(
                     parcelId = ParcelId("probe"),
@@ -176,14 +180,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 canonicalUrl = parsed.canonicalUrl,
                 courierId = parsed.courierId,
                 trackingNumber = parsed.trackingNumber,
-                capability = resolvedProvider.capability,
+                capability = if (parsed.isClosedEcosystem) ProviderCapability.MANUAL_ONLY else resolvedProvider.capability,
                 destination = destination,
                 userExpectedDateOverride = expectedDate,
-                notes = notes.trim().ifEmpty { null }
+                notes = notes.trim().ifEmpty { null },
+                storeName = parsed.extractedStoreName,
+                initialStage = parsed.extractedStage ?: ShipmentStage.AWAITING_UPDATE
             )
             when (val result = container.repository.addOrGetExisting(draft)) {
                 is AddResult.Created -> {
-                    if (resolvedProvider.capability != ProviderCapability.MANUAL_ONLY) {
+                    if (!parsed.isClosedEcosystem && resolvedProvider.capability != ProviderCapability.MANUAL_ONLY) {
                         container.syncEngine.refreshParcel(result.parcelId, SyncTrigger.USER_ADD)
                         notifyTodayIfNeeded()
                     }
@@ -233,9 +239,27 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun deleteParcel(id: ParcelId) {
         viewModelScope.launch {
+            val snapshot = container.repository.getById(id)
             container.repository.delete(id)
-            _message.value = "Parcel deleted"
+            if (snapshot != null) {
+                _pendingUndoParcel.value = snapshot
+            } else {
+                _message.value = "Parcel removed"
+            }
         }
+    }
+
+    fun undoDelete() {
+        val snapshot = _pendingUndoParcel.value ?: return
+        _pendingUndoParcel.value = null
+        viewModelScope.launch {
+            container.repository.restore(snapshot)
+            _message.value = "Restored ${snapshot.title}"
+        }
+    }
+
+    fun consumePendingUndo() {
+        _pendingUndoParcel.value = null
     }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
@@ -288,6 +312,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 courierId = parsed.courierId,
                 trackingNumber = parsed.trackingNumber
             )
+            if (parsed.isClosedEcosystem) {
+                isRefreshing.value = false
+                _message.value = "${parsed.courierDisplayName} tracks orders in their own app — update status below"
+                return@launch
+            }
             val result = runCatching {
                 container.syncEngine.refreshParcel(id, SyncTrigger.USER_PULL)
             }.getOrNull()
