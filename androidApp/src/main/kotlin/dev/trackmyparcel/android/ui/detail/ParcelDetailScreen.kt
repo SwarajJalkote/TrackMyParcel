@@ -76,6 +76,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -186,73 +188,69 @@ fun ParcelDetailScreen(
 
     val steps = remember(parcel) { buildJourneySteps(parcel, windowText) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Header matching HTML: Back | Live tracking | Share + Trash
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            GlassCircleIconButton(
-                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
-                onClick = onBack,
-                modifier = Modifier.align(Alignment.CenterStart)
-            )
-            Text(
-                text = "Live tracking",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.align(Alignment.Center)
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.align(Alignment.CenterEnd)
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header matching HTML: Back | Live tracking | Share + Trash
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 GlassCircleIconButton(
-                    icon = Icons.Rounded.Edit,
-                    contentDescription = "Edit parcel",
-                    onClick = { showEditSheet = true }
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.CenterStart)
                 )
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Share,
-                    contentDescription = "Share tracking link",
-                    onClick = { onShare(parcel.canonicalUrl ?: parcel.trackingUrl) }
+                Text(
+                    text = "Live tracking",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.align(Alignment.Center)
                 )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
-                        .clickable { showConfirmSheet = true }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.align(Alignment.CenterEnd)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Remove parcel",
-                        tint = Color(0xFFFDA4AF),
-                        modifier = Modifier.size(19.dp)
+                    GlassCircleIconButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = "Share tracking link",
+                        onClick = { onShare(parcel.canonicalUrl ?: parcel.trackingUrl) }
                     )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+                            .clickable { showConfirmSheet = true }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Remove parcel",
+                            tint = Color(0xFFFDA4AF),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
-        }
 
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
-        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 104.dp)
+            ) {
                 // 1. Hero gradient card (`rounded-[24px]`)
                 Box(
                     modifier = Modifier
@@ -556,6 +554,34 @@ fun ParcelDetailScreen(
                         }
                     }
             }
+            }
+        }
+
+        // Bottom-right floating Edit FAB matching HomeScreen's glowing + button
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 18.dp)
+                .size(54.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = CircleShape,
+                    ambientColor = AppPalette.BrandBlue,
+                    spotColor = AppPalette.BrandVioletLight
+                )
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(listOf(AppPalette.BrandBlue, AppPalette.BrandVioletLight))
+                )
+                .clickable { showEditSheet = true }
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = "Edit parcel",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 
