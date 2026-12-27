@@ -19,6 +19,7 @@ import dev.trackmyparcel.core.provider.BlueDartProvider
 import dev.trackmyparcel.core.provider.DelhiveryProvider
 import dev.trackmyparcel.core.provider.ManualOnlyProvider
 import dev.trackmyparcel.core.provider.ProviderRegistry
+import dev.trackmyparcel.core.provider.RedirectResolver
 import dev.trackmyparcel.core.provider.ShiprocketProvider
 import dev.trackmyparcel.core.provider.ShiprocketPublicPageProvider
 import dev.trackmyparcel.core.provider.StructuredPageProvider
@@ -47,6 +48,17 @@ class AppContainer(context: Context) {
             socketTimeoutMillis = 15_000
         }
     }
+
+    private val redirectHttpClient: HttpClient = HttpClient(Android) {
+        followRedirects = false
+        install(HttpTimeout) {
+            requestTimeoutMillis = 6_000
+            connectTimeoutMillis = 5_000
+            socketTimeoutMillis = 6_000
+        }
+    }
+
+    val redirectResolver: RedirectResolver = RedirectResolver(redirectHttpClient)
 
     val logoStore: CourierLogoStore = CourierLogoStore(appContext, httpClient)
 

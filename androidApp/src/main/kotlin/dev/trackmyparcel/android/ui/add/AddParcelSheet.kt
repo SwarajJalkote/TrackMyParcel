@@ -68,6 +68,7 @@ fun AddParcelSheet(
     initialInput: String = "",
     defaultDestination: String = "",
     parseInput: (String) -> ParsedLink,
+    resolveInput: suspend (String) -> ParsedLink = { parseInput(it) },
     searchCities: (String) -> List<GeoPlace>,
     onDismiss: () -> Unit,
     onSubmit: (
@@ -88,7 +89,26 @@ fun AddParcelSheet(
     var notes by remember(initialInput) { mutableStateOf("") }
     var showDetails by remember(initialInput) { mutableStateOf(false) }
 
-    val parsed = remember(rawInput) { parseInput(rawInput) }
+    val localParsed = remember(rawInput) { parseInput(rawInput) }
+    var resolvedParsed by remember(rawInput) { mutableStateOf<ParsedLink?>(null) }
+    LaunchedEffect(rawInput) {
+        resolvedParsed = null
+        if (localParsed.canonicalUrl != null &&
+            (localParsed.courierId == dev.trackmyparcel.core.model.CourierId.GENERIC ||
+                localParsed.canonicalUrl!!.contains("/f/a/", ignoreCase = true) ||
+                localParsed.canonicalUrl!!.contains("/ls/click", ignoreCase = true) ||
+                localParsed.canonicalUrl!!.contains("amzn.in", ignoreCase = true) ||
+                localParsed.canonicalUrl!!.contains("amzn.to", ignoreCase = true) ||
+                localParsed.canonicalUrl!!.contains("fkrt.", ignoreCase = true))
+        ) {
+            kotlinx.coroutines.delay(250L)
+            val remote = resolveInput(rawInput)
+            if (remote.canonicalUrl != localParsed.canonicalUrl || remote.courierId != localParsed.courierId) {
+                resolvedParsed = remote
+            }
+        }
+    }
+    val parsed = resolvedParsed ?: localParsed
     val citySuggestions = remember(destination) {
         if (destination.length >= 2) searchCities(destination) else emptyList()
     }

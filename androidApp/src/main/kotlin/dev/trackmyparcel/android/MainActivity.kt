@@ -267,6 +267,7 @@ class MainActivity : ComponentActivity() {
                         initialInput = addSheetPrefill,
                         defaultDestination = settings.defaultDestination,
                         parseInput = viewModel::parseInput,
+                        resolveInput = viewModel::resolveTrackingInput,
                         searchCities = viewModel::searchCities,
                         onDismiss = { showAddSheet = false },
                         onSubmit = { raw, title, dest, eta, notes ->

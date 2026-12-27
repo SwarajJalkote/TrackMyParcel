@@ -104,7 +104,7 @@
     "hosts": ["1mg.com", "www.1mg.com", "tata1mg.com", "www.tata1mg.com"],
     "urlPathRegex": "/orders?/([A-Za-z0-9\\-]{6,24})",
     "queryKeys": ["order_id", "orderId", "id"],
-    "trackingIdRegex": "^1MG[A-Za-z0-9]{6,18}$",
+    "trackingIdRegex": "^(?:1MG[A-Za-z0-9]{6,18}|PO\\d{12,18})$",
     "isClosedEcosystem": true,
     "keywords": ["tata 1mg", "1mg"]
   },

@@ -101,6 +101,20 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun parseInput(raw: String): ParsedLink = container.linkParser.parse(raw)
 
+    suspend fun resolveTrackingInput(raw: String): ParsedLink {
+        val initial = container.linkParser.parse(raw)
+        val url = initial.canonicalUrl
+        val isGeneric = initial.courierId == dev.trackmyparcel.core.model.CourierId.GENERIC
+        if (!container.redirectResolver.shouldResolve(url, isGeneric)) return initial
+        val resolvedUrl = container.redirectResolver.resolve(url!!)
+        if (resolvedUrl == url) return initial
+        val resolved = container.linkParser.parse(resolvedUrl)
+        return resolved.copy(
+            extractedExpectedDate = resolved.extractedExpectedDate ?: initial.extractedExpectedDate,
+            extractedStage = resolved.extractedStage ?: initial.extractedStage
+        )
+    }
+
     fun searchCities(query: String): List<GeoPlace> = container.geoCatalog.search(query)
 
     fun courierDisplayName(courierId: dev.trackmyparcel.core.model.CourierId): String =
@@ -158,7 +172,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         onAdded: (ParcelId, Boolean) -> Unit
     ) {
         viewModelScope.launch {
-            val parsed = container.linkParser.parse(rawInput)
+            val parsed = resolveTrackingInput(rawInput)
             val trackingUrl = parsed.canonicalUrl ?: parsed.suggestedTrackingUrl ?: rawInput.trim()
             val destination = destinationText.trim().takeIf { it.isNotEmpty() }?.let { text ->
                 container.geoCatalog.resolve(GeoPlace(label = text))
@@ -303,7 +317,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun updateTrackingAndRetry(id: ParcelId, rawInput: String) {
         viewModelScope.launch {
             isRefreshing.value = true
-            val parsed = container.linkParser.parse(rawInput)
+            val parsed = resolveTrackingInput(rawInput)
             val trackingUrl = parsed.canonicalUrl ?: parsed.suggestedTrackingUrl ?: rawInput.trim()
             container.repository.updateTrackingIdentity(
                 id = id,
